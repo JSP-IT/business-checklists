@@ -1,0 +1,178 @@
+export type Role = 'admin' | 'manager' | 'employee';
+export type Locale = 'en' | 'fi';
+export type CategoryColor = 'teal' | 'blue' | 'indigo' | 'purple' | 'rose' | 'orange' | 'amber' | 'green' | 'slate';
+export type ChecklistStatus = 'open' | 'completed' | 'cancelled';
+export type ChecklistState = 'open' | 'overdue' | 'completed' | 'cancelled';
+export type ItemState = 'done' | 'pending' | 'overdue' | 'skipped';
+export type Frequency = 'daily' | 'weekly' | 'monthly' | 'yearly';
+
+export const CATEGORY_COLORS: CategoryColor[] = ['teal', 'blue', 'indigo', 'purple', 'rose', 'orange', 'amber', 'green', 'slate'];
+
+export interface User {
+  id: number;
+  email: string;
+  name: string;
+  role: Role;
+  locale: Locale;
+}
+
+export interface AuthStatus {
+  setupRequired: boolean;
+  user: User | null;
+  organizationName?: string;
+}
+
+export interface ManagedUser extends User {
+  disabled: boolean;
+  createdAt: string;
+}
+
+export interface DirectoryUser {
+  id: number;
+  name: string;
+  email: string;
+}
+
+export interface Category {
+  id: number;
+  name: string;
+  color: CategoryColor;
+  templateCount: number;
+}
+
+export interface TemplateItem {
+  id?: number;
+  title: string;
+  instructions: string;
+  required: boolean;
+}
+
+export interface TemplateSummary {
+  id: number;
+  title: string;
+  description: string;
+  categoryId: number | null;
+  categoryName: string | null;
+  categoryColor: CategoryColor | null;
+  version: number;
+  itemCount: number;
+  scheduleCount: number;
+  archivedAt: string | null;
+  updatedAt: string;
+}
+
+export interface TemplateVersionInfo {
+  version: number;
+  title: string;
+  itemCount: number;
+  createdAt: string;
+  createdByName: string | null;
+}
+
+export interface ScheduleInput {
+  frequency: Frequency;
+  interval: number;
+  weekdays: number[];
+  monthDay: number | null;
+  month: number | null;
+  startDate: string;
+  endDate: string | null;
+  dueOffsetDays: number;
+  assigneeId: number | null;
+  active: boolean;
+}
+
+export interface Schedule extends ScheduleInput {
+  id: number;
+  templateId: number;
+  assigneeName: string | null;
+  lastGeneratedOn: string | null;
+  nextOccurrences: string[];
+}
+
+export interface TemplateDetail extends TemplateSummary {
+  items: (TemplateItem & { id: number; position: number })[];
+  versions: TemplateVersionInfo[];
+  schedules: Schedule[];
+  newVersion?: boolean;
+}
+
+export interface TemplateVersion {
+  version: number;
+  title: string;
+  description: string;
+  createdAt: string;
+  items: (TemplateItem & { id: number; position: number })[];
+}
+
+export interface ChecklistSummary {
+  id: number;
+  title: string;
+  categoryId: number | null;
+  categoryName: string | null;
+  categoryColor: CategoryColor | null;
+  assigneeId: number | null;
+  assigneeName: string | null;
+  dueDate: string;
+  status: ChecklistStatus;
+  state: ChecklistState;
+  templateId: number | null;
+  templateVersion: number | null;
+  scheduleId: number | null;
+  occurrenceDate: string | null;
+  itemCount: number;
+  doneCount: number;
+  requiredCount: number;
+  requiredDoneCount: number;
+  completedAt: string | null;
+  completedByName: string;
+  createdAt: string;
+}
+
+export interface ChecklistItem {
+  id: number;
+  position: number;
+  title: string;
+  instructions: string;
+  required: boolean;
+  done: boolean;
+  doneAt: string | null;
+  doneByName: string;
+  note: string;
+  state: ItemState;
+}
+
+export interface Comment {
+  id: number;
+  userId: number | null;
+  authorName: string;
+  body: string;
+  createdAt: string;
+}
+
+export interface ChecklistDetail extends ChecklistSummary {
+  description: string;
+  completionNote: string;
+  createdByName: string | null;
+  templateCurrentVersion: number | null;
+  items: ChecklistItem[];
+  comments: Comment[];
+  permissions: { canWork: boolean; canManage: boolean; canDelete: boolean };
+}
+
+export interface Page<T> {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface Dashboard {
+  today: string;
+  counts: { overdue: number; dueToday: number; open: number; completedThisWeek: number };
+  mine: ChecklistSummary[];
+  shared: ChecklistSummary[];
+  overdue: ChecklistSummary[];
+  recentlyCompleted: ChecklistSummary[];
+  upcoming: { date: string; templateId: number; title: string; assigneeName: string | null }[];
+}
