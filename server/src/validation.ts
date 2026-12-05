@@ -1,0 +1,186 @@
+import { z } from 'zod';
+import { MIN_PASSWORD_LENGTH } from './auth/password.ts';
+import { MAX_INTERVAL } from './services/recurrence.ts';
+
+/** Trimmed text with a maximum length. Control characters other than tab/newline are rejected. */
+const text = (max: number) =>
+  z
+    .string()
+    .max(max * 2) // pre-trim guard
+    .transform((s) => s.trim())
+    .pipe(
+      z
+        .string()
+        .max(max)
+        .refine((s) => !/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(s), 'Contains control characters'),
+    );
+const requiredText = (max: number) => text(max).pipe(z.string().min(1, 'Required'));
+
+export const isoDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected YYYY-MM-DD')
+  .refine((s) => {
+    const d = new Date(`${s}T00:00:00Z`);
+    return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(s) && s >= '2000-01-01' && s <= '2199-12-31';
+  }, 'Invalid date');
+
+export const id = z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER);
+export const idParams = z.object({ id });
+export const itemParams = z.object({ id, itemId: id });
+export const versionParams = z.object({ id, version: z.coerce.number().int().min(1).max(100_000) });
+
+export const locale = z.enum(['en', 'fi']);
+export const role = z.enum(['admin', 'manager', 'employee']);
+export const email = z
+  .string()
+  .trim()
+  .max(254)
+  .pipe(z.email('Invalid email address'))
+  .transform((s) => s.toLowerCase());
+export const password = z
+  .string()
+  .min(MIN_PASSWORD_LENGTH, `At least ${MIN_PASSWORD_LENGTH} characters`)
+  .max(256);
+
+export const setupBody = z.object({
+  name: requiredText(120),
+  email,
+  password,
+  organizationName: text(160).default(''),
+  locale: locale.default('en'),
+});
+
+export const loginBody = z.object({
+  email: z.string().trim().max(254).toLowerCase(),
+  password: z.string().max(256),
+});
+
+export const profileBody = z.object({
+  name: requiredText(120).optional(),
+  locale: locale.optional(),
+});
+
+export const changePasswordBody = z.object({
+  currentPassword: z.string().max(256),
+  newPassword: password,
+});
+
+export const createUserBody = z.object({
+  name: requiredText(120),
+  email,
+  password,
+  role,
+  locale: locale.default('en'),
+});
+
+export const updateUserBody = z.object({
+  name: requiredText(120).optional(),
+  role: role.optional(),
+  locale: locale.optional(),
+  disabled: z.boolean().optional(),
+  password: password.optional(),
+});
+
+export const settingsBody = z.object({
+  organizationName: text(160),
+});
+
+export const categoryColor = z.enum(['teal', 'blue', 'indigo', 'purple', 'rose', 'orange', 'amber', 'green', 'slate']);
+export const categoryBody = z.object({
+  name: requiredText(80),
+  color: categoryColor.default('teal'),
+});
+
+export const templateBody = z.object({
+  title: requiredText(200),
+  description: text(2000).default(''),
+  categoryId: id.nullable().default(null),
+  items: z
+    .array(
+      z.object({
+        title: requiredText(300),
+        instructions: text(4000).default(''),
+        required: z.boolean().default(true),
+      }),
+    )
+    .min(1, 'Add at least one item')
+    .max(200),
+});
+
+export const templatesQuery = z.object({
+  q: text(200).default(''),
+  categoryId: id.optional(),
+  archived: z.enum(['exclude', 'include', 'only']).default('exclude'),
+});
+
+export const duplicateBody = z.object({ title: requiredText(200) });
+
+export const scheduleBody = z
+  .object({
+    frequency: z.enum(['daily', 'weekly', 'monthly', 'yearly']),
+    interval: z.number().int().min(1).default(1),
+    weekdays: z.array(z.number().int().min(1).max(7)).max(7).default([]),
+    monthDay: z.number().int().min(1).max(31).nullable().default(null),
+    month: z.number().int().min(1).max(12).nullable().default(null),
+    startDate: isoDate,
+    endDate: isoDate.nullable().default(null),
+    dueOffsetDays: z.number().int().min(0).max(365).default(0),
+    assigneeId: id.nullable().default(null),
+    active: z.boolean().default(true),
+  })
+  .superRefine((s, ctx) => {
+    if (s.interval > MAX_INTERVAL[s.frequency]) {
+      ctx.addIssue({ code: 'custom', path: ['interval'], message: `At most ${MAX_INTERVAL[s.frequency]}` });
+    }
+    if (s.endDate !== null && s.endDate < s.startDate) {
+      ctx.addIssue({ code: 'custom', path: ['endDate'], message: 'End date must not be before the start date' });
+    }
+    if (s.frequency === 'weekly' && s.weekdays.length === 0) {
+      ctx.addIssue({ code: 'custom', path: ['weekdays'], message: 'Choose at least one weekday' });
+    }
+    if ((s.frequency === 'monthly' || s.frequency === 'yearly') && s.monthDay === null) {
+      ctx.addIssue({ code: 'custom', path: ['monthDay'], message: 'Required' });
+    }
+    if (s.frequency === 'yearly' && s.month === null) {
+      ctx.addIssue({ code: 'custom', path: ['month'], message: 'Required' });
+    }
+  })
+  .transform((s) => ({ ...s, weekdays: [...new Set(s.weekdays)].sort() }));
+
+export const checklistStatusFilter = z.enum(['active', 'open', 'overdue', 'completed', 'cancelled', 'all']);
+export const checklistsQuery = z.object({
+  q: text(200).default(''),
+  status: checklistStatusFilter.default('active'),
+  categoryId: id.optional(),
+  templateId: id.optional(),
+  assignee: z.union([z.enum(['me', 'unassigned', 'any']), id]).default('any'),
+  from: isoDate.optional(),
+  to: isoDate.optional(),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+});
+
+export const createChecklistBody = z.object({
+  templateId: id,
+  dueDate: isoDate,
+  assigneeId: id.nullable().default(null),
+  title: text(200).default(''),
+});
+
+export const updateChecklistBody = z.object({
+  title: requiredText(200).optional(),
+  dueDate: isoDate.optional(),
+  assigneeId: id.nullable().optional(),
+});
+
+export const itemBody = z
+  .object({
+    done: z.boolean().optional(),
+    note: text(2000).optional(),
+  })
+  .refine((b) => b.done !== undefined || b.note !== undefined, 'Nothing to change');
+
+export const noteBody = z.object({ note: text(2000).default('') });
+export const commentBody = z.object({ body: requiredText(4000) });
+
+export const exportQuery = z.object({ lang: locale.optional() });
