@@ -1,0 +1,55 @@
+name: Release
+
+# Runs only when a maintainer pushes a version tag (vX.Y.Z). Nothing is published from branches or PRs.
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Build and publish release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Check tag matches package version
+        run: |
+          version=$(node -p "require('./package.json').version")
+          test "${GITHUB_REF_NAME}" = "v$version" || { echo "::error::Tag ${GITHUB_REF_NAME} does not match version $version"; exit 1; }
+          test -f ".github/release-notes-v$version.md"
+      - run: npm ci --no-fund
+      - run: npm test
+      - run: npm run build
+      - name: Package
+        run: |
+          name="business-checklists-${GITHUB_REF_NAME}"
+          mkdir -p "stage/$name/server" "stage/$name/client"
+          cp package.json package-lock.json LICENSE README.md CHANGELOG.md SECURITY.md .env.example "stage/$name/"
+          cp server/package.json "stage/$name/server/"
+          cp -r server/dist "stage/$name/server/dist"
+          cp client/package.json "stage/$name/client/"
+          cp -r client/dist "stage/$name/client/dist"
+          mkdir -p dist
+          tar -C stage -czf "dist/$name.tar.gz" "$name"
+          (cd stage && zip -qr "../dist/$name.zip" "$name")
+          (cd dist && sha256sum * > SHA256SUMS)
+          cat dist/SHA256SUMS
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" dist/* \
+            --title "${GITHUB_REF_NAME}" \
+            --notes-file ".github/release-notes-${GITHUB_REF_NAME}.md" \
+            --verify-tag
