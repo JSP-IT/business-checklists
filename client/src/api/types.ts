@@ -28,6 +28,10 @@ export interface AuthStatus {
   suiteUrl?: string | null;
   /** The signed-in user can change their own password. */
   canChangePassword?: boolean;
+  /** Single sign-on only and nobody signed in: the sign-in page goes straight to single sign-on. */
+  ssoAuto?: boolean;
+  /** Single sign-on only and the person has just signed out: the sign-in page says so and waits for a click. */
+  signedOut?: boolean;
 }
 
 export interface ManagedUser extends User {

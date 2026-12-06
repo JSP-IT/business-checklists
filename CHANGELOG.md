@@ -6,6 +6,15 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-06
+
+### Changed
+
+- With single sign-on on and password sign-in off (`AUTH_LOCAL_LOGIN=false`), the sign-in page goes straight to
+  single sign-on and back to the page the person wanted, so a person already signed in to JSP Business Suite gets in
+  without a click. After signing out the page stays, with a notice. It also stays, with its button, when the session
+  has ended or when it already went to single sign-on in the last minute.
+
 ## [0.2.0] - 2026-12-06
 
 Single sign-on and JSP Business Suite integration.
@@ -60,6 +69,7 @@ First release.
 - SQLite storage with automatic migrations, Finnish and English sample data (`npm run seed`), Docker image and
   Compose example.
 
-[Unreleased]: https://github.com/JSP-IT/business-checklists/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/JSP-IT/business-checklists/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/JSP-IT/business-checklists/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/JSP-IT/business-checklists/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/JSP-IT/business-checklists/releases/tag/v0.1.0

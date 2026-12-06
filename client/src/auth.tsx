@@ -54,7 +54,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     setSessionExpired(false);
-    setStatus((s) => (s ? { ...s, user: null } : s));
+    setStatus((s) => (s ? { ...s, user: null, ssoAuto: false, signedOut: true } : s));
   }, []);
 
   const setLocale = useCallback(

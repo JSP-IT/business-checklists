@@ -1,11 +1,25 @@
 import type { FastifyInstance } from 'fastify';
 import type { AppContext } from '../http.ts';
-import { HttpError, parse, requireUser, sessionCookie } from '../http.ts';
+import { HttpError, parse, parseCookies, requireUser, sessionCookie } from '../http.ts';
+import type { Config } from '../config.ts';
 import { getDummyHash, hasPassword, hashPassword, verifyPassword } from '../auth/password.ts';
 import { createSession, deleteSession, deleteUserSessions, SESSION_COOKIE, sessionIdToken } from '../auth/sessions.ts';
 import { transaction } from '../db/database.ts';
 import { changePasswordBody, loginBody, profileBody, setupBody } from '../validation.ts';
 import { getSettings, setSetting } from './admin.ts';
+
+const COOKIE_PREFIX = SESSION_COOKIE.split('_')[0];
+/** Set when the sign-in page goes to single sign-on by itself. While it lasts, the page waits for a click (loop guard). */
+export const SSO_AUTO_COOKIE = `${COOKIE_PREFIX}_sso_auto`;
+/** Set at sign-out with single sign-on only. The sign-in page then says so and does not go to single sign-on by itself. */
+export const SIGNED_OUT_COOKIE = `${COOKIE_PREFIX}_signed_out`;
+
+/** A short-lived flag for the sign-in page. SameSite=Lax, as the provider's redirects back to the app are cross-site. */
+function flagCookie(name: string, value: string, config: Config, maxAgeSeconds: number): string {
+  const attrs = [`${name}=${value}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${maxAgeSeconds}`];
+  if (config.cookieSecure) attrs.push('Secure');
+  return attrs.join('; ');
+}
 
 export function userCount(ctx: AppContext): number {
   return (ctx.db.prepare('SELECT COUNT(*) AS n FROM users').get() as { n: number }).n;
@@ -34,19 +48,32 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
   const requireLocalLogin = () => {
     if (!localLogin) throw new HttpError(404, 'Not found', 'not_found');
   };
+  /** With single sign-on only, the sign-in page goes straight to the provider (see ssoAuto in the status). */
+  const ssoOnly = oidc !== null && !localLogin;
   const canChangePassword = (userId: number) =>
     localLogin && hasPassword((ctx.db.prepare('SELECT password_hash FROM users WHERE id = ?').get(userId) as { password_hash: string }).password_hash);
 
-  app.get('/api/auth/status', async (req) => ({
-    // The first administrator of a single sign-on only installation is the first person with the admin role.
-    setupRequired: localLogin && userCount(ctx) === 0,
-    user: req.user,
-    organizationName: req.user ? getSettings(ctx).organizationName : undefined,
-    localLogin,
-    sso: oidc ? { providerName: oidc.providerName } : null,
-    suiteUrl,
-    canChangePassword: req.user ? canChangePassword(req.user.id) : undefined,
-  }));
+  app.get('/api/auth/status', async (req, reply) => {
+    const cookies = parseCookies(req.headers.cookie);
+    const signedOut = ssoOnly && !req.user && cookies[SIGNED_OUT_COOKIE] === '1';
+    // The sign-in page goes to single sign-on by itself, except right after sign-out, and at most once a minute, so
+    // that a browser that does not keep the session cookie cannot loop.
+    const ssoAuto = ssoOnly && !req.user && !signedOut && !cookies[SSO_AUTO_COOKIE];
+    if (ssoAuto) reply.header('Set-Cookie', flagCookie(SSO_AUTO_COOKIE, '1', ctx.config, 60));
+    else if (req.user && cookies[SIGNED_OUT_COOKIE]) reply.header('Set-Cookie', flagCookie(SIGNED_OUT_COOKIE, '', ctx.config, 0));
+    return {
+      // The first administrator of a single sign-on only installation is the first person with the admin role.
+      setupRequired: localLogin && userCount(ctx) === 0,
+      user: req.user,
+      organizationName: req.user ? getSettings(ctx).organizationName : undefined,
+      localLogin,
+      sso: oidc ? { providerName: oidc.providerName } : null,
+      suiteUrl,
+      canChangePassword: req.user ? canChangePassword(req.user.id) : undefined,
+      // Only with single sign-on only: otherwise the sign-in page is as it was.
+      ...(ssoOnly ? { ssoAuto, signedOut } : {}),
+    };
+  });
 
   /** First-run setup: creates the first administrator. Only allowed while no users exist. */
   app.post('/api/auth/setup', async (req, reply) => {
@@ -100,7 +127,10 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
       idToken = sessionIdToken(ctx.db, req.sessionToken);
       deleteSession(ctx.db, req.sessionToken);
     }
-    reply.header('Set-Cookie', sessionCookie('', ctx.config, 0));
+    const cookies = [sessionCookie('', ctx.config, 0)];
+    // The provider returns to the app's start page; the sign-in page there shows a notice instead of signing in again.
+    if (ssoOnly) cookies.push(flagCookie(SIGNED_OUT_COOKIE, '1', ctx.config, 600));
+    reply.header('Set-Cookie', cookies);
     const logoutUrl = ctx.oidc && idToken ? await ctx.oidc.logoutUrl(idToken) : null;
     return logoutUrl ? { ok: true, logoutUrl } : { ok: true };
   });
