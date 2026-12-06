@@ -63,3 +63,7 @@ jobs:
           curl -fsS http://127.0.0.1:3000/ | grep -q '<div id="root">'
           test "$(docker inspect -f '{{.Config.User}}' bc)" = "node"
           docker rm -f bc
+      - name: Build the arm64 image as the release does
+        run: |
+          docker buildx create --name ci --use
+          docker buildx build --platform linux/arm64 .

@@ -11,7 +11,10 @@ const ROLES: Role[] = ['employee', 'manager', 'admin'];
 
 export function UsersPage() {
   const { t } = useI18n();
-  const { user: me } = useAuth();
+  const { user: me, status } = useAuth();
+  // With single sign-on the provider decides roles; with single sign-on only it also manages people and passwords.
+  const sso = Boolean(status?.sso);
+  const localLogin = status?.localLogin !== false;
   const { data, error: loadError, loading, reload } = useLoader(() => api.get<ManagedUser[]>('/api/users'), []);
   const [form, setForm] = useState({ name: '', email: '', password: '', role: 'employee' as Role });
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -61,6 +64,7 @@ export function UsersPage() {
   return (
     <>
       <PageHeader title={t('users.title')} />
+      {!localLogin && <Notice kind="info">{t('users.ssoManaged')}</Notice>}
       <ErrorNotice error={error ?? loadError} />
       <Flash message={flash} />
       <Card className="table-card">
@@ -86,6 +90,7 @@ export function UsersPage() {
                 <td data-label={t('users.role')}>
                   <select
                     aria-label={`${t('users.role')}: ${u.name}`}
+                    aria-describedby={sso ? `role-sso-${u.id}` : undefined}
                     value={u.role}
                     onChange={(e) => void act(() => api.patch(`/api/users/${u.id}`, { role: e.target.value }))}
                   >
@@ -95,12 +100,17 @@ export function UsersPage() {
                       </option>
                     ))}
                   </select>
+                  {sso && (
+                    <span id={`role-sso-${u.id}`} className="muted block small">
+                      {t('users.roleSso')}
+                    </span>
+                  )}
                 </td>
                 <td data-label={t('users.status')}>
                   <span className={`badge ${u.disabled ? 'badge--archived' : 'badge--completed'}`}>{u.disabled ? t('users.disabled') : t('users.active')}</span>
                 </td>
                 <td className="table__actions">
-                  {resetFor === u.id ? (
+                  {!localLogin ? null : resetFor === u.id ? (
                     <form className="inline-form" onSubmit={(e) => void savePassword(e, u)}>
                       <label htmlFor={`pw-${u.id}`} className="visually-hidden">
                         {t('users.newPassword', { name: u.name })}
@@ -139,48 +149,50 @@ export function UsersPage() {
         </table>
       </Card>
 
-      <Card title={t('users.add')}>
-        <form onSubmit={create} noValidate>
-          <div className="form-grid">
-            <Field label={t('users.name')} error={errors.name}>
-              {(p) => <input {...p} required autoComplete="off" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />}
-            </Field>
-            <Field label={t('users.email')} error={errors.email}>
-              {(p) => <input {...p} type="email" required autoComplete="off" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />}
-            </Field>
-            <Field label={t('users.password')} hint={t('setup.passwordHint')} error={errors.password}>
-              {(p) => (
-                <input {...p} type="password" required minLength={10} autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
-              )}
-            </Field>
-            <fieldset className="radio-group">
-              <legend>{t('users.role')}</legend>
-              {ROLES.map((r) => (
-                <label key={r} className="radio-option">
-                  <input type="radio" name="new-role" checked={form.role === r} onChange={() => setForm({ ...form, role: r })} />
-                  <span>
-                    <strong>{t(`role.${r}`)}</strong>
-                    <span className="muted block">{t(`role.${r}.help`)}</span>
-                  </span>
-                </label>
-              ))}
-            </fieldset>
-          </div>
-          <div className="form-actions">
-            <Flash message={flash} />
-            <button type="submit" className="button button--primary">
-              {t('users.add')}
-            </button>
-          </div>
-        </form>
-      </Card>
+      {localLogin && (
+        <Card title={t('users.add')}>
+          <form onSubmit={create} noValidate>
+            <div className="form-grid">
+              <Field label={t('users.name')} error={errors.name}>
+                {(p) => <input {...p} required autoComplete="off" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />}
+              </Field>
+              <Field label={t('users.email')} error={errors.email}>
+                {(p) => <input {...p} type="email" required autoComplete="off" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />}
+              </Field>
+              <Field label={t('users.password')} hint={t('setup.passwordHint')} error={errors.password}>
+                {(p) => (
+                  <input {...p} type="password" required minLength={10} autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+                )}
+              </Field>
+              <fieldset className="radio-group">
+                <legend>{t('users.role')}</legend>
+                {ROLES.map((r) => (
+                  <label key={r} className="radio-option">
+                    <input type="radio" name="new-role" checked={form.role === r} onChange={() => setForm({ ...form, role: r })} />
+                    <span>
+                      <strong>{t(`role.${r}`)}</strong>
+                      <span className="muted block">{t(`role.${r}.help`)}</span>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+            </div>
+            <div className="form-actions">
+              <Flash message={flash} />
+              <button type="submit" className="button button--primary">
+                {t('users.add')}
+              </button>
+            </div>
+          </form>
+        </Card>
+      )}
     </>
   );
 }
 
 export function SettingsPage() {
   const { t } = useI18n();
-  const { user, isAdmin, canManage, refresh } = useAuth();
+  const { user, isAdmin, canManage, refresh, status } = useAuth();
   const { theme, setTheme } = useTheme();
   const [name, setName] = useState(user?.name ?? '');
   const [pw, setPw] = useState({ currentPassword: '', newPassword: '' });
@@ -272,23 +284,31 @@ export function SettingsPage() {
           </div>
         </Card>
 
-        <Card title={t('settings.password')}>
-          <form onSubmit={changePassword} noValidate>
-            {pwError !== null && <ErrorNotice error={pwError} />}
-            <Field label={t('settings.currentPassword')} error={pwErrors.currentPassword}>
-              {(p) => <input {...p} type="password" autoComplete="current-password" value={pw.currentPassword} onChange={(e) => setPw({ ...pw, currentPassword: e.target.value })} />}
-            </Field>
-            <Field label={t('settings.newPassword')} hint={t('setup.passwordHint')} error={pwErrors.newPassword}>
-              {(p) => <input {...p} type="password" autoComplete="new-password" minLength={10} value={pw.newPassword} onChange={(e) => setPw({ ...pw, newPassword: e.target.value })} />}
-            </Field>
-            <div className="form-actions">
-              <Flash message={pwFlash} />
-              <button type="submit" className="button button--primary">
-                {t('settings.password')}
-              </button>
-            </div>
-          </form>
-        </Card>
+        {status?.canChangePassword === false ? (
+          status.sso && (
+            <Card title={t('settings.signIn')}>
+              <p className="muted">{t('settings.ssoNote')}</p>
+            </Card>
+          )
+        ) : (
+          <Card title={t('settings.password')}>
+            <form onSubmit={changePassword} noValidate>
+              {pwError !== null && <ErrorNotice error={pwError} />}
+              <Field label={t('settings.currentPassword')} error={pwErrors.currentPassword}>
+                {(p) => <input {...p} type="password" autoComplete="current-password" value={pw.currentPassword} onChange={(e) => setPw({ ...pw, currentPassword: e.target.value })} />}
+              </Field>
+              <Field label={t('settings.newPassword')} hint={t('setup.passwordHint')} error={pwErrors.newPassword}>
+                {(p) => <input {...p} type="password" autoComplete="new-password" minLength={10} value={pw.newPassword} onChange={(e) => setPw({ ...pw, newPassword: e.target.value })} />}
+              </Field>
+              <div className="form-actions">
+                <Flash message={pwFlash} />
+                <button type="submit" className="button button--primary">
+                  {t('settings.password')}
+                </button>
+              </div>
+            </form>
+          </Card>
+        )}
 
         {canManage && <CategoriesCard />}
 

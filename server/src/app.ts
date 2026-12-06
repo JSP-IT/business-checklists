@@ -8,12 +8,14 @@ import type { Db } from './db/database.ts';
 import { resolveSession, SESSION_COOKIE } from './auth/sessions.ts';
 import { CSRF_HEADER, CSRF_VALUE, HttpError, parseCookies, type AppContext } from './http.ts';
 import { AttemptLimiter } from './auth/rate-limit.ts';
+import { OidcClient, PendingLogins } from './auth/oidc.ts';
 import { CategoryService, ChecklistService, ConflictError, ForbiddenError, NotFoundError, ScheduleService, TemplateService } from './services/checklists.ts';
 import { localDate } from './services/dates.ts';
 import { registerAuthRoutes } from './routes/auth.ts';
 import { registerChecklistRoutes } from './routes/checklists.ts';
 import { registerTemplateRoutes } from './routes/templates.ts';
 import { registerAdminRoutes } from './routes/admin.ts';
+import { registerSsoRoutes } from './routes/sso.ts';
 
 export interface AppDeps {
   config: Config;
@@ -50,6 +52,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     schedules,
     checklists: new ChecklistService(db, now, today, templates, schedules),
     loginLimiter: new AttemptLimiter(10, 15 * 60_000),
+    oidc: config.oidc ? new OidcClient(config.oidc) : null,
+    pendingLogins: new PendingLogins(),
   };
 
   const app = Fastify({
@@ -111,6 +115,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await registerTemplateRoutes(app, ctx);
   await registerChecklistRoutes(app, ctx);
   await registerAdminRoutes(app, ctx);
+  await registerSsoRoutes(app, ctx);
 
   app.all('/api/*', async () => {
     throw new HttpError(404, 'Not found', 'not_found');

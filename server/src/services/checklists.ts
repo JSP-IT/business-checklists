@@ -550,7 +550,7 @@ export interface ChecklistDetail extends ChecklistSummary {
 
 export interface ChecklistFilter {
   q?: string;
-  status?: 'active' | 'open' | 'overdue' | 'completed' | 'cancelled' | 'all';
+  status?: 'active' | 'open' | 'overdue' | 'today' | 'completed' | 'cancelled' | 'all';
   categoryId?: number | undefined;
   templateId?: number | undefined;
   assignee?: 'me' | 'unassigned' | 'any' | number;
@@ -617,6 +617,7 @@ export class ChecklistService {
     if (status === 'active') add("k.status = 'open'");
     if (status === 'open') add("k.status = 'open' AND k.due_date >= ?", today);
     if (status === 'overdue') add("k.status = 'open' AND k.due_date < ?", today);
+    if (status === 'today') add("k.status = 'open' AND k.due_date = ?", today);
     if (status === 'completed' || status === 'cancelled') add('k.status = ?', status);
     if (f.q) {
       const p = likePattern(f.q);
@@ -641,7 +642,7 @@ export class ChecklistService {
     const order =
       status === 'completed'
         ? 'k.completed_at DESC, k.id DESC'
-        : status === 'active' || status === 'open' || status === 'overdue'
+        : status === 'active' || status === 'open' || status === 'overdue' || status === 'today'
           ? 'k.due_date ASC, k.id ASC'
           : 'k.due_date DESC, k.id DESC';
     const pageSize = f.pageSize ?? 25;
@@ -891,12 +892,26 @@ export class ChecklistService {
     return { id: Number(r.lastInsertRowid), userId: actor.id, authorName: actor.name, body, createdAt: ts };
   }
 
-  dashboard(actor: Actor) {
+  /** Counts of the checklists the actor can see, for the Today view and the JSP Business Suite summary. */
+  counts(actor: Actor) {
     const today = this.today();
     const scope = this.scope(actor);
     const count = (cond: string, ...p: (string | number)[]) =>
       (this.db.prepare(`SELECT COUNT(*) AS n FROM checklists k WHERE ${scope.sql} AND ${cond}`).get(...scope.params, ...p) as { n: number }).n;
-    const weekAgo = addDays(today, -6);
+    return {
+      overdue: count("k.status = 'open' AND k.due_date < ?", today),
+      dueToday: count("k.status = 'open' AND k.due_date = ?", today),
+      open: count("k.status = 'open'"),
+      completedThisWeek: count("k.status = 'completed' AND substr(k.completed_at, 1, 10) >= ?", addDays(today, -6)),
+      mine: count("k.status = 'open' AND k.assignee_id = ?", actor.id),
+      shared: count("k.status = 'open' AND k.assignee_id IS NULL"),
+    };
+  }
+
+  dashboard(actor: Actor) {
+    const today = this.today();
+    const scope = this.scope(actor);
+    const { overdue, dueToday, open, completedThisWeek } = this.counts(actor);
     const summaries = (cond: string, order: string, limit: number, ...p: (string | number)[]) =>
       (this.db.prepare(`${SUMMARY_SQL} WHERE ${scope.sql} AND ${cond} ORDER BY ${order} LIMIT ?`).all(...scope.params, ...p, limit) as unknown as Omit<
         ChecklistSummary,
@@ -904,12 +919,7 @@ export class ChecklistService {
       >[]).map((r) => this.withState(r));
     return {
       today,
-      counts: {
-        overdue: count("k.status = 'open' AND k.due_date < ?", today),
-        dueToday: count("k.status = 'open' AND k.due_date = ?", today),
-        open: count("k.status = 'open'"),
-        completedThisWeek: count("k.status = 'completed' AND substr(k.completed_at, 1, 10) >= ?", weekAgo),
-      },
+      counts: { overdue, dueToday, open, completedThisWeek },
       mine: summaries("k.status = 'open' AND k.assignee_id = ? AND k.due_date <= ?", 'k.due_date, k.id', 20, actor.id, addDays(today, 7)),
       shared: summaries("k.status = 'open' AND k.assignee_id IS NULL AND k.due_date <= ?", 'k.due_date, k.id', 20, addDays(today, 7)),
       overdue: summaries("k.status = 'open' AND k.due_date < ?", 'k.due_date, k.id', 10, today),

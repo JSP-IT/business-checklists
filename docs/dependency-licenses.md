@@ -6,7 +6,7 @@ libraries bundled into the web client.
 
 | License | Packages | Compatible with MIT distribution |
 |---|---|---|
-| MIT | 76 (e.g. fastify, zod, pdfkit, fontkit, react, react-dom, react-router) | Yes |
+| MIT | 79 (e.g. fastify, zod, pdfkit, fontkit, openid-client, oauth4webapi, jose, react, react-dom, react-router) | Yes |
 | ISC | 6 (e.g. lucide-react, fastq, semver) | Yes (permissive, MIT-equivalent) |
 | BSD-3-Clause | 5 (three copies of fast-uri, light-my-request, secure-json-parse) | Yes (keep the copyright notice) |
 | BlueOak-1.0.0 | 6 (glob, minimatch, lru-cache and related) | Yes (permissive) |
@@ -21,4 +21,4 @@ BSD-2-Clause, BSD-3-Clause, Apache-2.0, 0BSD, BlueOak-1.0.0, CC0-1.0, Unlicense.
 The PDF export uses the 14 standard PDF fonts (Helvetica), which are referenced by name and not embedded, so no
 font license applies.
 
-Last reviewed for v0.1.0.
+Last reviewed for v0.2.0 (added openid-client, oauth4webapi and jose, all MIT, for single sign-on).

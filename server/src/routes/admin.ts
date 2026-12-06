@@ -53,6 +53,8 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: AppContext)
 
   app.post('/api/users', async (req, reply) => {
     requireRole(req, 'admin');
+    // With single sign-on only, people are added in the single sign-on service.
+    if (!ctx.config.localLogin) throw new HttpError(404, 'Not found', 'not_found');
     const body = parse(createUserBody, req.body);
     const id = await createUser(ctx, body);
     return reply.status(201).send({ id });
@@ -62,6 +64,9 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: AppContext)
     const admin = requireRole(req, 'admin');
     const { id } = parse(idParams, req.params);
     const body = parse(updateUserBody, req.body);
+    if (body.password && !ctx.config.localLogin) {
+      throw new HttpError(400, 'Passwords are managed in the single sign-on service', 'password_not_allowed');
+    }
     const hash = body.password ? await hashPassword(body.password) : null;
     transaction(ctx.db, () => {
       const target = ctx.db.prepare('SELECT role, disabled FROM users WHERE id = ?').get(id) as

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 export interface Config {
@@ -16,7 +17,30 @@ export interface Config {
   bootstrapAdmin: { email: string; password: string; name: string } | null;
   trustProxy: boolean;
   logLevel: string;
+  /** The app's public base URL without a trailing slash, e.g. https://checklists.example.com. Required with OIDC. */
+  publicUrl: string | null;
+  /** Single sign-on (OpenID Connect); null when OIDC_ISSUER is not set. */
+  oidc: OidcConfig | null;
+  /** Password sign-in, first-run setup and password management. Always true without single sign-on. */
+  localLogin: boolean;
+  /** Address of the JSP Business Suite dashboard, linked from the app; null hides the link. */
+  suiteUrl: string | null;
 }
+
+export interface OidcConfig {
+  issuer: string;
+  clientId: string;
+  clientSecret: string;
+  /** Name on the sign-in button; null gives a generic translated text. */
+  providerName: string | null;
+  /** publicUrl + /auth/oidc/callback */
+  redirectUri: string;
+  /** publicUrl + / */
+  postLogoutRedirectUri: string;
+}
+
+/** The client id at the provider when OIDC_CLIENT_ID is not set. */
+export const DEFAULT_CLIENT_ID = 'business-checklists';
 
 function bool(value: string | undefined, fallback: boolean): boolean {
   if (value === undefined || value === '') return fallback;
@@ -30,6 +54,63 @@ function int(value: string | undefined, fallback: number, min: number, max: numb
     throw new Error(`Invalid configuration value "${value}": expected an integer between ${min} and ${max}`);
   }
   return n;
+}
+
+/** An http(s) URL without a trailing slash, or null when empty. */
+function baseUrl(name: string, value: string | undefined, errors: string[]): string | null {
+  const v = value?.trim().replace(/\/+$/, '');
+  if (!v) return null;
+  let url: URL;
+  try {
+    url = new URL(v);
+  } catch {
+    errors.push(`${name} must be an absolute http:// or https:// URL`);
+    return null;
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') errors.push(`${name} must start with https:// or http://`);
+  else if (url.search || url.hash || url.username || url.password) errors.push(`${name} must not have a query, fragment or user name`);
+  return v;
+}
+
+/** A secret from NAME, or from the file named by NAME_FILE. */
+function secret(env: NodeJS.ProcessEnv, name: string, errors: string[]): string {
+  const direct = env[name]?.trim();
+  if (direct) return direct;
+  const file = env[`${name}_FILE`]?.trim();
+  if (!file) return '';
+  try {
+    return readFileSync(file, 'utf8').trim();
+  } catch {
+    errors.push(`${name}_FILE: cannot read ${file}`);
+    return '';
+  }
+}
+
+/** Single sign-on settings of the JSP Business Suite integration contract (version 1). */
+function loadSso(env: NodeJS.ProcessEnv): Pick<Config, 'publicUrl' | 'oidc' | 'localLogin' | 'suiteUrl'> {
+  const errors: string[] = [];
+  const publicUrl = baseUrl('PUBLIC_URL', env.PUBLIC_URL, errors);
+  const suiteUrl = baseUrl('SUITE_URL', env.SUITE_URL, errors);
+  const issuer = baseUrl('OIDC_ISSUER', env.OIDC_ISSUER, errors);
+  const clientSecret = secret(env, 'OIDC_CLIENT_SECRET', errors);
+  const localLogin = bool(env.AUTH_LOCAL_LOGIN, true);
+  let oidc: OidcConfig | null = null;
+  if (issuer) {
+    if (!publicUrl) errors.push('PUBLIC_URL is required with OIDC_ISSUER: the sign-in redirect address is built from it');
+    if (!clientSecret) errors.push('OIDC_CLIENT_SECRET (or OIDC_CLIENT_SECRET_FILE) is required with OIDC_ISSUER');
+    oidc = {
+      issuer,
+      clientId: env.OIDC_CLIENT_ID?.trim() || DEFAULT_CLIENT_ID,
+      clientSecret,
+      providerName: env.OIDC_PROVIDER_NAME?.trim() || null,
+      redirectUri: `${publicUrl ?? ''}/auth/oidc/callback`,
+      postLogoutRedirectUri: `${publicUrl ?? ''}/`,
+    };
+  } else if (!localLogin) {
+    errors.push('AUTH_LOCAL_LOGIN=false needs single sign-on: set OIDC_ISSUER');
+  }
+  if (errors.length) throw new Error(`Invalid configuration: ${errors.join('; ')}`);
+  return { publicUrl, oidc, localLogin: localLogin || !oidc, suiteUrl };
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -50,5 +131,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
         : null,
     trustProxy: bool(env.TRUST_PROXY, false),
     logLevel: env.LOG_LEVEL ?? (production ? 'info' : 'debug'),
+    ...loadSso(env),
   };
 }

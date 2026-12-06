@@ -1,8 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import type { AppContext } from '../http.ts';
 import { HttpError, parse, requireUser, sessionCookie } from '../http.ts';
-import { getDummyHash, hashPassword, verifyPassword } from '../auth/password.ts';
-import { createSession, deleteSession, deleteUserSessions, SESSION_COOKIE } from '../auth/sessions.ts';
+import { getDummyHash, hasPassword, hashPassword, verifyPassword } from '../auth/password.ts';
+import { createSession, deleteSession, deleteUserSessions, SESSION_COOKIE, sessionIdToken } from '../auth/sessions.ts';
 import { transaction } from '../db/database.ts';
 import { changePasswordBody, loginBody, profileBody, setupBody } from '../validation.ts';
 import { getSettings, setSetting } from './admin.ts';
@@ -29,14 +29,28 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
   const policy = { idleMinutes: ctx.config.sessionIdleMinutes, maxHours: ctx.config.sessionMaxHours };
   const maxAge = ctx.config.sessionMaxHours * 3600;
 
+  const { localLogin, oidc, suiteUrl } = ctx.config;
+  /** With single sign-on only (AUTH_LOCAL_LOGIN=false) there is no password sign-in, setup or password management. */
+  const requireLocalLogin = () => {
+    if (!localLogin) throw new HttpError(404, 'Not found', 'not_found');
+  };
+  const canChangePassword = (userId: number) =>
+    localLogin && hasPassword((ctx.db.prepare('SELECT password_hash FROM users WHERE id = ?').get(userId) as { password_hash: string }).password_hash);
+
   app.get('/api/auth/status', async (req) => ({
-    setupRequired: userCount(ctx) === 0,
+    // The first administrator of a single sign-on only installation is the first person with the admin role.
+    setupRequired: localLogin && userCount(ctx) === 0,
     user: req.user,
     organizationName: req.user ? getSettings(ctx).organizationName : undefined,
+    localLogin,
+    sso: oidc ? { providerName: oidc.providerName } : null,
+    suiteUrl,
+    canChangePassword: req.user ? canChangePassword(req.user.id) : undefined,
   }));
 
   /** First-run setup: creates the first administrator. Only allowed while no users exist. */
   app.post('/api/auth/setup', async (req, reply) => {
+    requireLocalLogin();
     const body = parse(setupBody, req.body);
     const hash = await hashPassword(body.password);
     const ts = ctx.now().toISOString();
@@ -56,6 +70,7 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
   });
 
   app.post('/api/auth/login', async (req, reply) => {
+    requireLocalLogin();
     const body = parse(loginBody, req.body);
     const keys = [`ip:${req.ip}`, `email:${body.email}`];
     if (keys.some((k) => ctx.loginLimiter.isBlocked(k))) {
@@ -64,8 +79,10 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
     const user = ctx.db.prepare('SELECT id, password_hash, disabled FROM users WHERE email = ?').get(body.email) as
       | { id: number; password_hash: string; disabled: number }
       | undefined;
-    // Always run one hash verification so response time does not reveal whether the account exists.
-    const ok = await verifyPassword(body.password, user?.password_hash ?? (await getDummyHash()));
+    // Always run one hash verification so response time does not reveal whether the account exists or has a password
+    // (users created by single sign-on have none).
+    const usable = user && hasPassword(user.password_hash);
+    const ok = (await verifyPassword(body.password, usable ? user.password_hash : await getDummyHash())) && usable;
     if (!user || !ok || user.disabled) {
       keys.forEach((k) => ctx.loginLimiter.fail(k));
       throw new HttpError(401, 'Invalid email or password', 'invalid_credentials');
@@ -76,10 +93,16 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
     return { ok: true };
   });
 
+  /** Ends the session. A single sign-on session also ends at the provider: the client goes to logoutUrl. */
   app.post('/api/auth/logout', async (req, reply) => {
-    if (req.sessionToken) deleteSession(ctx.db, req.sessionToken);
+    let idToken = '';
+    if (req.sessionToken) {
+      idToken = sessionIdToken(ctx.db, req.sessionToken);
+      deleteSession(ctx.db, req.sessionToken);
+    }
     reply.header('Set-Cookie', sessionCookie('', ctx.config, 0));
-    return { ok: true };
+    const logoutUrl = ctx.oidc && idToken ? await ctx.oidc.logoutUrl(idToken) : null;
+    return logoutUrl ? { ok: true, logoutUrl } : { ok: true };
   });
 
   app.get('/api/me', async (req) => requireUser(req));
@@ -95,6 +118,7 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
 
   app.post('/api/me/password', async (req) => {
     const user = requireUser(req);
+    if (!canChangePassword(user.id)) throw new HttpError(404, 'Not found', 'not_found');
     const body = parse(changePasswordBody, req.body);
     const row = ctx.db.prepare('SELECT password_hash FROM users WHERE id = ?').get(user.id) as { password_hash: string };
     if (!(await verifyPassword(body.currentPassword, row.password_hash))) {

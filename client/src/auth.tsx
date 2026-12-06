@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { api, UNAUTHENTICATED_EVENT } from './api/client.ts';
+import { browser } from './browser.ts';
 import type { AuthStatus, Locale, User } from './api/types.ts';
 import { useI18n } from './i18n/index.tsx';
 
@@ -46,7 +47,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
 
   const signOut = useCallback(async () => {
-    await api.post('/api/auth/logout').catch(() => undefined);
+    const res = await api.post<{ ok: boolean; logoutUrl?: string }>('/api/auth/logout').catch(() => undefined);
+    // A single sign-on session also ends at the provider, which then returns to the app.
+    if (res?.logoutUrl) {
+      browser.assign(res.logoutUrl);
+      return;
+    }
     setSessionExpired(false);
     setStatus((s) => (s ? { ...s, user: null } : s));
   }, []);

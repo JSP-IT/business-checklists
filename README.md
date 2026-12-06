@@ -14,7 +14,7 @@ Everything runs on your own server with a single SQLite file. No external AI ser
 
 ![Today view with counts, the employee's own checklists, shared and overdue checklists](docs/screenshots/dashboard.png)
 
-> **Status: v0.1.0.** First release. See the [changelog](CHANGELOG.md).
+> **Status: v0.2.0.** Adds single sign-on (OpenID Connect) and [JSP Business Suite](https://github.com/JSP-IT/jsp-business-suite) integration. See the [changelog](CHANGELOG.md).
 
 ## Contents
 
@@ -25,6 +25,7 @@ Everything runs on your own server with a single SQLite file. No external AI ser
 - [Recurrence rules](#recurrence-rules)
 - [Configuration](#configuration)
 - [Roles and permissions](#roles-and-permissions)
+- [Single sign-on and JSP Business Suite](#single-sign-on-and-jsp-business-suite)
 - [Architecture](#architecture)
 - [Security](#security)
 - [Backup and restore](#backup-and-restore)
@@ -62,6 +63,9 @@ Everything runs on your own server with a single SQLite file. No external AI ser
 - **Responsive**: large touch targets and a collapsible navigation menu for phones and tablets.
 - **Security**: sign-in with scrypt-hashed passwords, three roles, CSRF protection, strict Content-Security-Policy,
   input validation on every endpoint. See [Security](#security).
+- **Single sign-on**: optional sign-in through an OpenID Connect provider such as Keycloak, and a summary for the
+  [JSP Business Suite](https://github.com/JSP-IT/jsp-business-suite) dashboard. See
+  [Single sign-on and JSP Business Suite](#single-sign-on-and-jsp-business-suite).
 
 ## Screenshots
 
@@ -93,6 +97,9 @@ docker compose up -d --build
 Open <http://localhost:3000>. On the first visit the app asks you to create the first administrator account.
 The database lives in the `business-checklists-data` volume.
 
+Ready-made images for `linux/amd64` and `linux/arm64` are published with each release as
+`ghcr.io/jsp-it/business-checklists:<version>` (for example `0.2.0`, or `0.2` for the latest 0.2 release).
+
 To try it with sample data instead, load it before creating any account (`--lang fi` loads the Finnish
 version):
 
@@ -115,7 +122,7 @@ Download `business-checklists-vX.Y.Z.tar.gz` from [Releases](https://github.com/
 check it against `SHA256SUMS`, then:
 
 ```bash
-tar xzf business-checklists-v0.1.0.tar.gz && cd business-checklists-v0.1.0
+tar xzf business-checklists-v0.2.0.tar.gz && cd business-checklists-v0.2.0
 npm ci --omit=dev --workspace=server
 cd server && NODE_ENV=production COOKIE_SECURE=false node dist/index.js
 ```
@@ -242,6 +249,13 @@ All settings are environment variables; see [.env.example](.env.example).
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | – | Create the first administrator on start-up (only when there are no users) |
 | `TZ` | system | Time zone that decides what "today" is for schedules and overdue checklists |
 | `LOG_LEVEL` | `info` | `fatal`, `error`, `warn`, `info`, `debug` |
+| `PUBLIC_URL` | – | The app's public address, for example `https://checklists.example.com`. Required with `OIDC_ISSUER`: the sign-in redirect addresses and the suite summary links are built from it. |
+| `OIDC_ISSUER` | – | Single sign-on provider, for example `https://auth.example.com/realms/jsp-suite`. Turns single sign-on on; needs `PUBLIC_URL`. See [Single sign-on](#single-sign-on-and-jsp-business-suite). |
+| `OIDC_CLIENT_ID` | `business-checklists` | The app's client id at the provider. |
+| `OIDC_CLIENT_SECRET` | – | The client secret (or `OIDC_CLIENT_SECRET_FILE`, a file that holds it). |
+| `OIDC_PROVIDER_NAME` | – | Name on the sign-in button, for example `JSP Business Suite`. |
+| `AUTH_LOCAL_LOGIN` | `true` | `false` turns off password sign-in, the first-run setup page and user and password management when single sign-on is on. |
+| `SUITE_URL` | – | Address of the JSP Business Suite dashboard, linked from the navigation. |
 
 Administrators set the **organization name** shown on PDF exports under *Settings*; managers maintain the
 categories there.
@@ -262,6 +276,37 @@ categories there.
 
 The server enforces these permissions; the interface only hides what a user cannot do. Checklists assigned to
 someone else are not visible to employees at all.
+
+## Single sign-on and JSP Business Suite
+
+The app can sign people in through an OpenID Connect provider such as Keycloak, Microsoft Entra ID or any other
+standard provider. In [JSP Business Suite](https://github.com/JSP-IT/jsp-business-suite) this is set up for you:
+one sign-in for all the suite's apps, and the suite dashboard shows the app's numbers.
+
+Register the app at the provider as a confidential client with:
+
+- redirect URI `PUBLIC_URL/auth/oidc/callback`, post-logout redirect URI `PUBLIC_URL/`;
+- PKCE (`S256`) and the scopes `openid profile email`;
+- the person's roles for the client in the claim `resource_access.<client id>.roles` (Keycloak's client roles):
+  `employee`, `manager` or `admin`. With several roles the most privileged one counts.
+
+Then set `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `PUBLIC_URL` (see
+[Configuration](#configuration)). The sign-in page gets a single sign-on button.
+
+- **People and roles.** At each sign-in the app finds the person's user by the provider's subject, or links an
+  existing user with the same email address if the provider has verified it, or creates a new user. The name, email
+  address and role come from the provider at every sign-in, so a role changed under *Users* lasts only until the
+  person's next sign-in. A person without any of the three roles gets no access. A user disabled in the app stays
+  out.
+- **Single sign-on only.** With `AUTH_LOCAL_LOGIN=false` there is no password sign-in and no first-run setup page:
+  people, passwords and roles are managed at the provider, and `ADMIN_EMAIL` and `ADMIN_PASSWORD` are not used. The
+  first person with the `admin` role administers the app.
+- **Signing out** also ends the session at the provider.
+- **Suite summary.** `GET /api/suite/summary` answers the suite dashboard with the numbers of overdue checklists,
+  checklists due today, the person's own open checklists and shared open checklists, counted with the person's own
+  permissions, each linking to the filtered checklist list. It accepts only the provider's access tokens whose
+  audience includes the app's client. See the suite's
+  [integration contract](https://github.com/JSP-IT/jsp-business-suite/blob/main/docs/integration.md).
 
 ## Architecture
 
@@ -318,6 +363,9 @@ computed from its due date and the server's current date, not stored.
 
 ## Security
 
+- Single sign-on uses the authorization code flow with PKCE, `state` and `nonce`; ID tokens are checked for their
+  signature, issuer, audience, expiry and nonce. The summary endpoint accepts only signed access tokens for the
+  app's client. Users created by single sign-on have no usable password.
 - Passwords are hashed with scrypt (N=2¹⁷, r=8, p=1) and a random salt; minimum length 10 characters.
 - Sessions use a random 256-bit token in an `HttpOnly`, `SameSite=Strict` cookie (`Secure` in production). Only
   the token's SHA-256 hash is stored. Sessions expire after inactivity and after a maximum age, and end when a
@@ -362,7 +410,8 @@ npm run licenses   # production dependency license check
 - Server tests (`server/test`): unit tests for dates, recurrence rules (intervals, month ends, leap years),
   validation and exports, and integration tests that drive the HTTP API end to end: templates and versions,
   schedules and idempotent generation, catch-up after downtime, completing checklists with required items,
-  employee visibility, roles, history filters, PDF and CSV exports, sessions and CSRF.
+  employee visibility, roles, history filters, PDF and CSV exports, sessions and CSRF, and single sign-on and the
+  suite summary against a fake OpenID Connect provider that runs inside the tests (no network access).
 - Client tests (`client/test`): translations, accessible components, schedule descriptions and page behaviour
   with a mocked API.
 - Screenshots: `npm run seed && npm start`, then `node scripts/screenshots.mjs http://localhost:3000` (uses an
