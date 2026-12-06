@@ -20,6 +20,14 @@ export interface AuthStatus {
   setupRequired: boolean;
   user: User | null;
   organizationName?: string;
+  /** Password sign-in is available; false with single sign-on only. Missing means true. */
+  localLogin?: boolean;
+  /** Single sign-on is on; providerName is the name for the sign-in button, or null for a generic text. */
+  sso?: { providerName: string | null } | null;
+  /** Address of the JSP Business Suite dashboard, or null. */
+  suiteUrl?: string | null;
+  /** The signed-in user can change their own password. */
+  canChangePassword?: boolean;
 }
 
 export interface ManagedUser extends User {

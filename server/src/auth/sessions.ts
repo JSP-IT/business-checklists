@@ -18,14 +18,17 @@ export interface SessionPolicy {
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 
-/** Creates a session and returns the raw token. Only its SHA-256 hash is stored. */
-export function createSession(db: Db, userId: number, policy: SessionPolicy, now: Date): string {
+/**
+ * Creates a session and returns the raw token. Only its SHA-256 hash is stored. A single sign-on session keeps the
+ * provider's ID token for signing out at the provider.
+ */
+export function createSession(db: Db, userId: number, policy: SessionPolicy, now: Date, idToken = ''): string {
   const token = randomBytes(32).toString('base64url');
   const created = now.toISOString();
   const expires = new Date(now.getTime() + policy.maxHours * 3_600_000).toISOString();
   db.prepare(
-    'INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, expires_at) VALUES (?, ?, ?, ?, ?)',
-  ).run(hashToken(token), userId, created, created, expires);
+    'INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, expires_at, id_token) VALUES (?, ?, ?, ?, ?, ?)',
+  ).run(hashToken(token), userId, created, created, expires, idToken);
   // Opportunistic cleanup of expired sessions.
   db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(created);
   return token;
@@ -55,6 +58,12 @@ export function resolveSession(db: Db, token: string, policy: SessionPolicy, now
     db.prepare('UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?').run(now.toISOString(), hash);
   }
   return { id: row.id, email: row.email, name: row.name, role: row.role, locale: row.locale };
+}
+
+/** The ID token of a single sign-on session, or '' for a password session. */
+export function sessionIdToken(db: Db, token: string): string {
+  const row = db.prepare('SELECT id_token FROM sessions WHERE token_hash = ?').get(hashToken(token)) as { id_token: string } | undefined;
+  return row?.id_token ?? '';
 }
 
 export function deleteSession(db: Db, token: string): void {

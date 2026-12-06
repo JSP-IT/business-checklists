@@ -7,7 +7,7 @@ import { useAuth } from '../auth.tsx';
 import { useI18n } from '../i18n/index.tsx';
 import { Card, CategoryChip, ChecklistCard, EmptyState, ErrorNotice, Field, Loading, PageHeader, Pagination, todayIso, useLoader } from '../components/ui.tsx';
 
-const STATUSES = ['active', 'overdue', 'open', 'completed', 'cancelled', 'all'] as const;
+const STATUSES = ['active', 'overdue', 'today', 'open', 'completed', 'cancelled', 'all'] as const;
 
 export function ChecklistsPage() {
   const { t } = useI18n();

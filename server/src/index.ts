@@ -6,7 +6,8 @@ import { hashPassword } from './auth/password.ts';
 const config = loadConfig();
 const db = openDatabase(config.databasePath);
 
-if (config.bootstrapAdmin) {
+// With single sign-on only, people come from the provider: the first person with the admin role administers the app.
+if (config.bootstrapAdmin && config.localLogin) {
   const { n } = db.prepare('SELECT COUNT(*) AS n FROM users').get() as { n: number };
   if (n === 0) {
     const ts = new Date().toISOString();
@@ -17,6 +18,12 @@ if (config.bootstrapAdmin) {
 }
 
 const app = await buildApp({ config, db, logger: { level: config.logLevel } });
+if (config.oidc) {
+  app.log.info(
+    { issuer: config.oidc.issuer, clientId: config.oidc.clientId, passwordSignIn: config.localLogin },
+    'single sign-on on',
+  );
+}
 
 // Create the checklists of recurring schedules on start and every ten minutes, so they are waiting for people at the
 // start of the day even if nobody opens the app.

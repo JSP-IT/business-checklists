@@ -53,3 +53,37 @@ jobs:
             --title "${GITHUB_REF_NAME}" \
             --notes-file ".github/release-notes-${GITHUB_REF_NAME}.md" \
             --verify-tag
+
+  image:
+    name: Publish container image
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and push ghcr.io/jsp-it/business-checklists
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          image=ghcr.io/jsp-it/business-checklists
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          docker buildx create --name release --use
+          # The Dockerfile builds on the runner's platform and only copies files into the arm64 image, so no
+          # emulation (QEMU) is needed.
+          docker buildx build --platform linux/amd64,linux/arm64 \
+            --label org.opencontainers.image.source="https://github.com/${GITHUB_REPOSITORY}" \
+            --label org.opencontainers.image.version="$version" \
+            --label org.opencontainers.image.revision="${GITHUB_SHA}" \
+            --label org.opencontainers.image.licenses=MIT \
+            --label org.opencontainers.image.title="Business Checklists" \
+            --label org.opencontainers.image.description="Self-hosted checklists for recurring business routines: templates, schedules, assignments, completion history and PDF/CSV export" \
+            --tag "$image:$version" --tag "$image:${version%.*}" \
+            --push .
+          docker logout ghcr.io

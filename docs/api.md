@@ -33,13 +33,53 @@ or cancelled), `already_open`, `template_archived`, `unknown_user` (the responsi
 | Method | Path | Role | Description |
 |---|---|---|---|
 | GET | `/api/health` | – | `{ "status": "ok" }` |
-| GET | `/api/auth/status` | – | `{ setupRequired, user, organizationName }` |
-| POST | `/api/auth/setup` | – | First administrator `{ name, email, password, locale }`; only on an empty database |
-| POST | `/api/auth/login` | – | `{ email, password }` |
-| POST | `/api/auth/logout` | – | Ends the session |
+| GET | `/api/auth/status` | – | `{ setupRequired, user, organizationName, localLogin, sso, suiteUrl, canChangePassword }`. `sso` is `{ providerName }` when single sign-on is on, otherwise `null`. |
+| POST | `/api/auth/setup` | – | First administrator `{ name, email, password, locale }`; only on an empty database. `404` with `AUTH_LOCAL_LOGIN=false`. |
+| POST | `/api/auth/login` | – | `{ email, password }`. `404` with `AUTH_LOCAL_LOGIN=false`. |
+| POST | `/api/auth/logout` | – | Ends the session. For a single sign-on session the response has `logoutUrl`, the provider's sign-out address, where the client goes next. |
 | GET | `/api/me` | employee | The signed-in user |
 | PATCH | `/api/me` | employee | `{ name?, locale? }` (`en` or `fi`) |
-| POST | `/api/me/password` | employee | `{ currentPassword, newPassword }` (at least 10 characters) |
+| POST | `/api/me/password` | employee | `{ currentPassword, newPassword }` (at least 10 characters). `404` for users without a password and with `AUTH_LOCAL_LOGIN=false`. |
+
+## Single sign-on
+
+These are browser navigations outside `/api`, available when `OIDC_ISSUER` is set (otherwise `404`).
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/auth/oidc/login?next=<path>` | Starts sign-in at the provider (authorization code flow with PKCE). `next` is a local path to return to. |
+| GET | `/auth/oidc/callback` | The provider returns here (`PUBLIC_URL/auth/oidc/callback`). Starts a session and redirects to `next`, or shows why sign-in failed (`400`, `403` or `503`). |
+
+## JSP Business Suite summary
+
+`GET /api/suite/summary` gives the [JSP Business Suite](https://github.com/JSP-IT/jsp-business-suite) dashboard the
+person's numbers (integration contract version 1). It needs single sign-on (`404` otherwise) and a bearer access
+token of the provider whose audience includes the app's client; it uses no session cookie or CSRF header. The
+role comes from the token. `Accept-Language` chooses Finnish or English labels.
+
+```
+GET /api/suite/summary
+Authorization: Bearer <access token>
+Accept-Language: fi
+```
+
+```json
+{
+  "contract": 1,
+  "app": "business-checklists",
+  "items": [
+    { "id": "overdue", "label": "Overdue checklists", "value": 2, "tone": "danger", "url": "https://checklists.example.com/checklists?status=overdue" },
+    { "id": "due_today", "label": "Due today", "value": 1, "tone": "warning", "url": "https://checklists.example.com/checklists?status=today" },
+    { "id": "my_open", "label": "My open checklists", "value": 4, "tone": "neutral", "url": "https://checklists.example.com/checklists?status=active&assignee=me" },
+    { "id": "shared_open", "label": "Shared open checklists", "value": 1, "tone": "neutral", "url": "https://checklists.example.com/checklists?status=active&assignee=unassigned" }
+  ]
+}
+```
+
+The counts follow the person's permissions like the checklist list: employees count their own and shared
+checklists. `overdue` and `due_today` are `neutral` when zero. Errors: `401` with `WWW-Authenticate: Bearer` for a
+missing or invalid token, `403` for a person without a role in the app or a disabled user, `503` when the provider
+cannot be reached.
 
 ## Today view
 
@@ -69,7 +109,7 @@ Query parameters of `GET /api/checklists` and the history export:
 
 | Parameter | Values | Default |
 |---|---|---|
-| `status` | `active` (open and overdue), `open`, `overdue`, `completed`, `cancelled`, `all` | `active` |
+| `status` | `active` (open and overdue), `open`, `overdue`, `today` (open and due today), `completed`, `cancelled`, `all` | `active` |
 | `q` | Text in the title, description, item titles or notes | – |
 | `categoryId`, `templateId` | Id | – |
 | `assignee` | `me`, `unassigned`, `any` or a user id | `any` |
@@ -128,7 +168,7 @@ See [Recurrence rules](../README.md#recurrence-rules) for how dates are calculat
 |---|---|---|---|
 | GET | `/api/users/directory` | employee | Active users `{ id, name, email }` for assignment pickers |
 | GET | `/api/users` | admin | All users |
-| POST | `/api/users` | admin | `{ name, email, password, role, locale? }` |
-| PATCH | `/api/users/:id` | admin | `{ name?, role?, locale?, disabled?, password? }`. There is always at least one active administrator. |
+| POST | `/api/users` | admin | `{ name, email, password, role, locale? }`. `404` with `AUTH_LOCAL_LOGIN=false`. |
+| PATCH | `/api/users/:id` | admin | `{ name?, role?, locale?, disabled?, password? }`. There is always at least one active administrator. With `AUTH_LOCAL_LOGIN=false` a `password` gives `400 password_not_allowed`. |
 | GET | `/api/settings` | employee | `{ organizationName }` |
 | PUT | `/api/settings` | admin | `{ organizationName }`, shown on PDF exports |

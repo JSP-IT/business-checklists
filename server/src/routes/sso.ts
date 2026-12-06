@@ -1,0 +1,133 @@
+// Single sign-on and the JSP Business Suite summary endpoint (integration contract version 1).
+import { timingSafeEqual } from 'node:crypto';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { AppContext } from '../http.ts';
+import { HttpError, parseCookies, sessionCookie } from '../http.ts';
+import { linkIdentity, ROLES_BY_PRIVILEGE } from '../auth/link.ts';
+import { OidcUnavailableError, roleFromToken, safeNext, type Identity } from '../auth/oidc.ts';
+import { createSession, SESSION_COOKIE, type SessionUser } from '../auth/sessions.ts';
+import { pickLang, SSO_ERROR_CSS, ssoErrorPage, type SsoError } from '../auth/sso-messages.ts';
+import { APP_ID, APP_NAME, suiteSummaryItems } from '../services/suite-summary.ts';
+
+/**
+ * Holds the state of a pending sign-in in the browser. The provider's callback is a cross-site navigation, so this
+ * cookie is SameSite=Lax (the session cookie is SameSite=Strict and would not be sent).
+ */
+export const OIDC_COOKIE = `${SESSION_COOKIE.split('_')[0]}_oidc`;
+
+function oidcCookie(value: string, secure: boolean, maxAgeSeconds: number): string {
+  const attrs = [`${OIDC_COOKIE}=${value}`, 'Path=/auth/oidc', 'HttpOnly', 'SameSite=Lax', `Max-Age=${maxAgeSeconds}`];
+  if (secure) attrs.push('Secure');
+  return attrs.join('; ');
+}
+
+function sameString(a: string, b: string): boolean {
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+}
+
+export async function registerSsoRoutes(app: FastifyInstance, ctx: AppContext): Promise<void> {
+  const policy = { idleMinutes: ctx.config.sessionIdleMinutes, maxHours: ctx.config.sessionMaxHours };
+  const maxAge = ctx.config.sessionMaxHours * 3600;
+  const secure = ctx.config.cookieSecure;
+
+  const requireOidc = () => {
+    if (!ctx.oidc) throw new HttpError(404, 'Not found', 'not_found');
+    return ctx.oidc;
+  };
+
+  const errorPage = (req: FastifyRequest, reply: FastifyReply, status: number, error: SsoError, cookies: string[] = []) => {
+    if (cookies.length) reply.header('Set-Cookie', cookies);
+    return reply
+      .status(status)
+      .header('Cache-Control', 'no-store')
+      .type('text/html; charset=utf-8')
+      .send(ssoErrorPage(error, pickLang(req.headers['accept-language']), APP_NAME));
+  };
+
+  app.get('/auth/oidc/error.css', async (_req, reply) => reply.type('text/css; charset=utf-8').send(SSO_ERROR_CSS));
+
+  /** Starts single sign-on: the authorization code flow with PKCE, state and nonce. */
+  app.get('/auth/oidc/login', async (req, reply) => {
+    const oidc = requireOidc();
+    const pending = ctx.pendingLogins.begin(safeNext((req.query as { next?: unknown }).next));
+    if (!pending) return errorPage(req, reply, 503, 'unavailable');
+    let target: string;
+    try {
+      target = await oidc.authorizationUrl(pending);
+    } catch (err) {
+      req.log.warn({ err }, 'single sign-on provider not reachable');
+      return errorPage(req, reply, 503, 'unavailable');
+    }
+    return reply
+      .header('Set-Cookie', oidcCookie(pending.state, secure, 600))
+      .header('Cache-Control', 'no-store')
+      .redirect(target, 303);
+  });
+
+  /** Finishes single sign-on and starts a normal session for the linked user. */
+  app.get('/auth/oidc/callback', async (req, reply) => {
+    const oidc = requireOidc();
+    const cookies = [oidcCookie('', secure, 0)];
+    const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?') + 1) : '';
+    const params = new URLSearchParams(query);
+    const state = params.get('state') ?? '';
+    const expected = parseCookies(req.headers.cookie)[OIDC_COOKIE] ?? '';
+    // The state must be the one this browser started with, and each state works once.
+    const pending = state && sameString(state, expected) ? ctx.pendingLogins.finish(state) : null;
+    if (!pending) return errorPage(req, reply, 400, 'failed', cookies);
+    if (params.has('error')) {
+      req.log.info({ error: params.get('error') }, 'single sign-on refused by the provider');
+      return errorPage(req, reply, 400, 'failed', cookies);
+    }
+    let result: { identity: Identity; idToken: string };
+    try {
+      result = await oidc.finish(query, pending);
+    } catch (err) {
+      if (err instanceof OidcUnavailableError) return errorPage(req, reply, 503, 'unavailable', cookies);
+      req.log.warn({ err }, 'single sign-on failed');
+      return errorPage(req, reply, 400, 'failed', cookies);
+    }
+    const lang = pickLang(req.headers['accept-language']);
+    const role = roleFromToken(result.identity.roles, ROLES_BY_PRIVILEGE);
+    const link = linkIdentity(ctx.db, result.identity, role, lang, ctx.now());
+    if (!link.ok) {
+      req.log.info({ reason: link.reason }, 'single sign-on refused');
+      return errorPage(req, reply, 403, link.reason, cookies);
+    }
+    const token = createSession(ctx.db, link.userId, policy, ctx.now(), result.idToken);
+    // Setting the SameSite=Strict session cookie works here; the browser sends it from the next same-site request on,
+    // which is the web client's first API call after this redirect.
+    cookies.push(sessionCookie(token, ctx.config, maxAge));
+    return reply.header('Set-Cookie', cookies).header('Cache-Control', 'no-store').redirect(pending.next, 303);
+  });
+
+  /** Numbers for the JSP Business Suite dashboard, for a bearer access token of the provider. */
+  app.get('/api/suite/summary', async (req, reply) => {
+    const oidc = requireOidc();
+    reply.header('Cache-Control', 'no-store');
+    const bearer = /^Bearer +([A-Za-z0-9._~+/-]+=*) *$/i.exec(req.headers.authorization ?? '')?.[1];
+    if (!bearer) {
+      return reply.status(401).header('WWW-Authenticate', 'Bearer').send({ error: 'unauthenticated', message: 'Bearer token required' });
+    }
+    let identity: Identity;
+    try {
+      identity = await oidc.verifyAccessToken(bearer);
+    } catch (err) {
+      if (err instanceof OidcUnavailableError) {
+        req.log.warn({ err }, 'single sign-on provider not reachable');
+        return reply.status(503).send({ error: 'unavailable', message: 'The sign-in service is not reachable' });
+      }
+      return reply
+        .status(401)
+        .header('WWW-Authenticate', 'Bearer error="invalid_token"')
+        .send({ error: 'invalid_token', message: 'Invalid access token' });
+    }
+    const lang = pickLang(req.headers['accept-language']);
+    const link = linkIdentity(ctx.db, identity, roleFromToken(identity.roles, ROLES_BY_PRIVILEGE), lang, ctx.now());
+    if (!link.ok) return reply.status(403).send({ error: 'forbidden', message: 'No access to this app' });
+    const user = ctx.db.prepare('SELECT id, email, name, role, locale FROM users WHERE id = ?').get(link.userId) as unknown as SessionUser;
+    return { contract: 1, app: APP_ID, items: suiteSummaryItems(ctx, user, lang, ctx.config.publicUrl ?? '') };
+  });
+}

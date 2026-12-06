@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import type { Config } from './config.ts';
 import type { Db } from './db/database.ts';
 import type { AttemptLimiter } from './auth/rate-limit.ts';
+import type { OidcClient, PendingLogins } from './auth/oidc.ts';
 import { SESSION_COOKIE, type SessionUser } from './auth/sessions.ts';
 import type { CategoryService, ChecklistService, ScheduleService, TemplateService } from './services/checklists.ts';
 
@@ -28,6 +29,9 @@ export interface AppContext {
   schedules: ScheduleService;
   checklists: ChecklistService;
   loginLimiter: AttemptLimiter;
+  /** Single sign-on client, or null when OIDC_ISSUER is not set. */
+  oidc: OidcClient | null;
+  pendingLogins: PendingLogins;
 }
 
 /** Header every state-changing API request must carry. Browsers cannot send it cross-site without CORS. */

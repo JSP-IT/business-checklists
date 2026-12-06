@@ -1,4 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
+import { useLocation } from 'react-router';
 import { ApiError, api, fieldErrors } from '../api/client.ts';
 import { useAuth } from '../auth.tsx';
 import { useI18n } from '../i18n/index.tsx';
@@ -34,9 +35,23 @@ function AuthFrame({ title, text, children }: { title: string; text: string; chi
   );
 }
 
+/** The single sign-on button: a plain link, as sign-in leaves the app for the provider. */
+function SsoButton({ providerName, primary }: { providerName: string | null; primary: boolean }) {
+  const { t } = useI18n();
+  const location = useLocation();
+  const next = encodeURIComponent(location.pathname + location.search);
+  return (
+    <a href={`/auth/oidc/login?next=${next}`} className={`button button--block ${primary ? 'button--primary' : ''}`}>
+      {providerName ? t('auth.ssoNamed', { name: providerName }) : t('auth.sso')}
+    </a>
+  );
+}
+
 export function LoginPage() {
   const { t } = useI18n();
-  const { refresh, sessionExpired } = useAuth();
+  const { refresh, sessionExpired, status } = useAuth();
+  const sso = status?.sso ?? null;
+  const localLogin = status?.localLogin !== false;
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -58,22 +73,26 @@ export function LoginPage() {
   };
 
   return (
-    <AuthFrame title={t('auth.welcome')} text={t('auth.welcomeText')}>
+    <AuthFrame title={t('auth.welcome')} text={localLogin ? t('auth.welcomeText') : t('auth.ssoText')}>
       {sessionExpired && !error && <Notice kind="warning">{t('auth.sessionExpired')}</Notice>}
       {error && <Notice kind="error">{error}</Notice>}
-      <form onSubmit={submit} className="form" noValidate>
-        <Field label={t('auth.email')}>
-          {(p) => <input {...p} type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />}
-        </Field>
-        <Field label={t('auth.password')}>
-          {(p) => (
-            <input {...p} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
-          )}
-        </Field>
-        <button type="submit" className="button button--primary button--block" disabled={busy}>
-          {busy ? t('auth.signingIn') : t('auth.signIn')}
-        </button>
-      </form>
+      {sso && <SsoButton providerName={sso.providerName} primary />}
+      {sso && localLogin && <p className="auth__or">{t('auth.orPassword')}</p>}
+      {localLogin && (
+        <form onSubmit={submit} className="form" noValidate>
+          <Field label={t('auth.email')}>
+            {(p) => <input {...p} type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />}
+          </Field>
+          <Field label={t('auth.password')}>
+            {(p) => (
+              <input {...p} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+            )}
+          </Field>
+          <button type="submit" className={`button button--block ${sso ? '' : 'button--primary'}`} disabled={busy}>
+            {busy ? t('auth.signingIn') : t('auth.signIn')}
+          </button>
+        </form>
+      )}
     </AuthFrame>
   );
 }

@@ -11,7 +11,7 @@ export interface TestApp {
   clock: { now: Date };
 }
 
-export async function makeApp(now = new Date('2026-06-10T09:00:00')): Promise<TestApp> {
+export async function makeApp(now = new Date('2026-06-10T09:00:00'), overrides: Partial<Config> = {}): Promise<TestApp> {
   const config: Config = {
     ...loadConfig({ NODE_ENV: 'test' }),
     databasePath: ':memory:',
@@ -20,6 +20,7 @@ export async function makeApp(now = new Date('2026-06-10T09:00:00')): Promise<Te
     // Tests move the clock by days and months; keep sessions alive across those jumps.
     sessionIdleMinutes: 60 * 24 * 365,
     sessionMaxHours: 24 * 365,
+    ...overrides,
   };
   const db = openDatabase(':memory:');
   const clock = { now };

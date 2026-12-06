@@ -147,7 +147,7 @@ export const scheduleBody = z
   })
   .transform((s) => ({ ...s, weekdays: [...new Set(s.weekdays)].sort() }));
 
-export const checklistStatusFilter = z.enum(['active', 'open', 'overdue', 'completed', 'cancelled', 'all']);
+export const checklistStatusFilter = z.enum(['active', 'open', 'overdue', 'today', 'completed', 'cancelled', 'all']);
 export const checklistsQuery = z.object({
   q: text(200).default(''),
   status: checklistStatusFilter.default('active'),

@@ -15,6 +15,17 @@ const maxmem = (n: number, r: number) => 128 * n * r * 2;
 
 export const MIN_PASSWORD_LENGTH = 10;
 
+/**
+ * Stored instead of a hash for users created by single sign-on: it is not in the `scrypt$...` format, so
+ * verifyPassword always rejects it and the user has no usable password.
+ */
+export const NO_PASSWORD = '!sso';
+
+/** Tells whether a stored hash is a real password hash (users created by single sign-on have none). */
+export function hasPassword(stored: string): boolean {
+  return stored.startsWith('scrypt$');
+}
+
 /** Hashes a password as `scrypt$N$r$p$saltB64$hashB64`. */
 export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16);

@@ -2,7 +2,7 @@
 services:
   business-checklists:
     build: .
-    image: business-checklists:0.1.0
+    image: business-checklists:0.2.0
     restart: unless-stopped
     ports:
       - "127.0.0.1:3000:3000"

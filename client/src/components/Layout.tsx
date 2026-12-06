@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router';
-import { History, LayoutTemplate, ListChecks, LogOut, Menu, Settings, Sun, Users, X } from 'lucide-react';
+import { ArrowLeft, History, LayoutTemplate, ListChecks, LogOut, Menu, Settings, Sun, Users, X } from 'lucide-react';
 import { useAuth } from '../auth.tsx';
 import { useI18n } from '../i18n/index.tsx';
 import { Logo } from './Logo.tsx';
@@ -72,6 +72,11 @@ export function Layout({ children }: { children: ReactNode }) {
         </span>
       </header>
       <aside id="sidebar" className="sidebar">
+        {status?.suiteUrl && (
+          <a className="sidebar__suite" href={status.suiteUrl} aria-label={t('nav.suiteLabel')}>
+            <ArrowLeft size={16} aria-hidden="true" /> {t('nav.suite')}
+          </a>
+        )}
         <div className="sidebar__brand">
           <Logo size={34} />
           <div>
