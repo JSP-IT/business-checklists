@@ -1,0 +1,39 @@
+# Changelog
+
+All notable changes to this project are documented in this file. The format is based on
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-05
+
+First release.
+
+### Added
+
+- Checklist templates with title, description, category and ordered items; items can be required or optional and
+  have instructions. Duplicate, archive and restore templates.
+- Template versioning: content changes create a new version, checklists keep the version they were created from,
+  and earlier versions can be viewed.
+- Recurring schedules: daily, weekly on chosen weekdays, monthly on a day of the month and yearly, every *n*
+  periods, with start and end dates, due date offset, default assignee, pause and a preview of the next dates.
+- Automatic, idempotent creation of scheduled checklists on start-up, every 10 minutes and on demand, with a
+  catch-up of up to 7 days after downtime.
+- Checklists assigned to a person or shared; ticking items records who did them and when; item notes, comments,
+  completion with a note once required items are done, cancel and reopen.
+- Overdue state for checklists and items past their due date.
+- Today view with counts, own, shared and overdue checklists, recently completed checklists and the next 7 days.
+- Checklist list and completion history with search and filters by status, category, template, person and date
+  range.
+- PDF and CSV export of a checklist and CSV export of the filtered history, in Finnish or English, with protection
+  against spreadsheet formula injection.
+- Colour-coded categories with names.
+- Finnish and English user interface; light, dark and system themes; responsive layout for phones and tablets.
+- Sign-in with roles (employee, manager, administrator), first-run setup, user management, profile and password
+  change, organization name setting.
+- SQLite storage with automatic migrations, Finnish and English sample data (`npm run seed`), Docker image and
+  Compose example.
+
+[Unreleased]: https://github.com/JSP-IT/business-checklists/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/JSP-IT/business-checklists/releases/tag/v0.1.0

@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Verification only. This workflow never publishes or deploys anything.
+jobs:
+  test:
+    name: Lint, test and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-fund
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Check dependency licenses
+        run: npm run licenses
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=moderate
+      - name: Release notes exist for the package version
+        run: |
+          version=$(node -p "require('./package.json').version")
+          test -f ".github/release-notes-v$version.md" || { echo "::error::.github/release-notes-v$version.md is missing"; exit 1; }
+          grep -q "## \[$version\]" CHANGELOG.md || { echo "::error::CHANGELOG.md has no entry for $version"; exit 1; }
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build image
+        run: docker build -t business-checklists:ci .
+      - name: Smoke test
+        run: |
+          docker run -d --name bc -p 3000:3000 -e COOKIE_SECURE=false business-checklists:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3000/api/health; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:3000/api/auth/status | grep -q '"setupRequired":true'
+          curl -fsS http://127.0.0.1:3000/ | grep -q '<div id="root">'
+          test "$(docker inspect -f '{{.Config.User}}' bc)" = "node"
+          docker rm -f bc

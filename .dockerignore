@@ -1,0 +1,11 @@
+**/node_modules
+**/dist
+data
+coverage
+docs
+.git
+.github
+*.md
+!README.md
+.env
+.env.*

@@ -1,0 +1,134 @@
+# API reference
+
+The web client talks to the server through this JSON API. You can use it for scripts and integrations.
+
+- **Base URL:** the server address, for example `http://localhost:3000`. All paths start with `/api`.
+- **Authentication:** sign in with `POST /api/auth/login`. The server sets the `bc_session` cookie, which you send
+  with every following request.
+- **CSRF:** every `POST`, `PUT`, `PATCH` and `DELETE` request must carry the header
+  `X-Requested-With: business-checklists`. Requests without it are rejected with `403`.
+- **Dates** are `YYYY-MM-DD` in the server's local time zone. **Timestamps** are ISO 8601 in UTC.
+- **Roles:** *employee* < *manager* < *admin*. The column *Role* gives the lowest role that may call the endpoint.
+  Employees only see checklists assigned to them or shared (unassigned); other checklists return `404`.
+
+## Errors
+
+Errors are JSON: `{ "error": "<code>", "message": "<text>" }`.
+
+| Status | `error` | Meaning |
+|---|---|---|
+| 400 | `validation` | Invalid input; `issues` lists the fields (`path`, `message`) |
+| 401 | `unauthenticated`, `invalid_credentials` | No valid session, or wrong email or password |
+| 403 | `csrf`, `forbidden` | Missing CSRF header, or the role is not sufficient |
+| 404 | `not_found` | No such object, or the user may not see it |
+| 409 | see below | The request conflicts with the current state |
+| 429 | `rate_limited` | Too many failed sign-ins; try again later |
+
+Conflict codes: `required_items_open` (complete every required item first), `not_open` (the checklist is completed
+or cancelled), `already_open`, `template_archived`, `unknown_user` (the responsible person is not an active user),
+`unknown_category`, `category_exists`, and the user management codes `email_taken` and `last_admin`.
+
+## Authentication and profile
+
+| Method | Path | Role | Description |
+|---|---|---|---|
+| GET | `/api/health` | – | `{ "status": "ok" }` |
+| GET | `/api/auth/status` | – | `{ setupRequired, user, organizationName }` |
+| POST | `/api/auth/setup` | – | First administrator `{ name, email, password, locale }`; only on an empty database |
+| POST | `/api/auth/login` | – | `{ email, password }` |
+| POST | `/api/auth/logout` | – | Ends the session |
+| GET | `/api/me` | employee | The signed-in user |
+| PATCH | `/api/me` | employee | `{ name?, locale? }` (`en` or `fi`) |
+| POST | `/api/me/password` | employee | `{ currentPassword, newPassword }` (at least 10 characters) |
+
+## Today view
+
+| Method | Path | Role | Description |
+|---|---|---|---|
+| GET | `/api/dashboard` | employee | `{ today, counts: { overdue, dueToday, open, completedThisWeek }, mine, shared, overdue, recentlyCompleted, upcoming }`. `upcoming` lists scheduled dates of the next 7 days. Also creates any due checklists first. |
+
+## Checklists
+
+| Method | Path | Role | Description |
+|---|---|---|---|
+| GET | `/api/checklists` | employee | List with paging, see the query below |
+| POST | `/api/checklists` | employee | Start a checklist `{ templateId, dueDate, assigneeId?, title? }`. Employees always start it for themselves. |
+| GET | `/api/checklists/:id` | employee | Details with items, comments and `permissions: { canWork, canManage, canDelete }` |
+| PATCH | `/api/checklists/:id` | manager | `{ title?, dueDate?, assigneeId? }` (`null` = shared) |
+| DELETE | `/api/checklists/:id` | admin | Delete permanently |
+| PATCH | `/api/checklists/:id/items/:itemId` | employee | `{ done?, note? }`. Ticking records who and when; unticking clears it. |
+| POST | `/api/checklists/:id/complete` | employee | `{ note? }`. `409 required_items_open` if a required item is open. |
+| POST | `/api/checklists/:id/cancel` | manager | `{ note? }` |
+| POST | `/api/checklists/:id/reopen` | manager | Reopen a completed or cancelled checklist |
+| POST | `/api/checklists/:id/comments` | employee | `{ body }` |
+| GET | `/api/checklists/:id/export.pdf` | employee | A4 PDF; `?lang=en\|fi` (default: the user's language) |
+| GET | `/api/checklists/:id/export.csv` | employee | CSV, one row per item; `?lang=en\|fi` |
+| GET | `/api/checklists/export.csv` | employee | All checklists matching the list query (at most 5000), one row per item; `&lang=en\|fi` |
+
+Query parameters of `GET /api/checklists` and the history export:
+
+| Parameter | Values | Default |
+|---|---|---|
+| `status` | `active` (open and overdue), `open`, `overdue`, `completed`, `cancelled`, `all` | `active` |
+| `q` | Text in the title, description, item titles or notes | – |
+| `categoryId`, `templateId` | Id | – |
+| `assignee` | `me`, `unassigned`, `any` or a user id | `any` |
+| `from`, `to` | Date range: the due date, or the day it was closed for `completed` and `cancelled` | – |
+| `page`, `pageSize` | 1–10000, 1–100 | 1, 25 |
+
+The response is `{ items, total, page, pageSize }`. Each item has a `state`: `open`, `overdue`, `completed` or
+`cancelled`, and item states are `pending`, `done`, `overdue` or `skipped` (an optional item left open on a
+completed checklist).
+
+## Templates and schedules
+
+| Method | Path | Role | Description |
+|---|---|---|---|
+| GET | `/api/templates` | employee | `?q=&categoryId=&archived=exclude\|include\|only` |
+| POST | `/api/templates` | manager | `{ title, description?, categoryId?, items: [{ title, instructions?, required? }] }` (1–200 items) |
+| GET | `/api/templates/:id` | employee | Current version with items, version history and schedules |
+| GET | `/api/templates/:id/versions/:version` | employee | An earlier version with its items |
+| PUT | `/api/templates/:id` | manager | Same body as `POST`. Returns `newVersion: true` when the title, description or items changed. |
+| POST | `/api/templates/:id/duplicate` | manager | `{ title }`, creates a new template at version 1 |
+| POST | `/api/templates/:id/archive` | manager | Archived templates create no checklists |
+| POST | `/api/templates/:id/restore` | manager | |
+| POST | `/api/templates/:id/schedules` | manager | Add a schedule, see the body below |
+| PUT | `/api/schedules/:id` | manager | Replace a schedule |
+| DELETE | `/api/schedules/:id` | manager | Checklists already created are kept |
+| POST | `/api/schedules/preview` | manager | Same body; returns `{ dates }`, the next five dates from today |
+
+Schedule body:
+
+| Field | Type | Notes |
+|---|---|---|
+| `frequency` | `daily`, `weekly`, `monthly`, `yearly` | |
+| `interval` | integer | Every *n*th day (≤ 365), week (≤ 52), month (≤ 24) or year (≤ 10); default 1 |
+| `weekdays` | array of 1–7 | 1 = Monday. Required for `weekly`. |
+| `monthDay` | 1–31 | Required for `monthly` and `yearly`; falls on the last day of shorter months |
+| `month` | 1–12 | Required for `yearly` |
+| `startDate`, `endDate` | date, date or `null` | `endDate` must not be before `startDate` |
+| `dueOffsetDays` | 0–365 | Days from the occurrence to the due date; default 0 |
+| `assigneeId` | user id or `null` | `null` = shared |
+| `active` | boolean | `false` pauses the schedule |
+
+See [Recurrence rules](../README.md#recurrence-rules) for how dates are calculated.
+
+## Categories
+
+| Method | Path | Role | Description |
+|---|---|---|---|
+| GET | `/api/categories` | employee | All categories with template counts |
+| POST | `/api/categories` | manager | `{ name, color }`; colours: `teal`, `blue`, `indigo`, `purple`, `rose`, `orange`, `amber`, `green`, `slate` |
+| PUT | `/api/categories/:id` | manager | Same body |
+| DELETE | `/api/categories/:id` | manager | Its templates become uncategorized |
+
+## Users and settings
+
+| Method | Path | Role | Description |
+|---|---|---|---|
+| GET | `/api/users/directory` | employee | Active users `{ id, name, email }` for assignment pickers |
+| GET | `/api/users` | admin | All users |
+| POST | `/api/users` | admin | `{ name, email, password, role, locale? }` |
+| PATCH | `/api/users/:id` | admin | `{ name?, role?, locale?, disabled?, password? }`. There is always at least one active administrator. |
+| GET | `/api/settings` | employee | `{ organizationName }` |
+| PUT | `/api/settings` | admin | `{ organizationName }`, shown on PDF exports |

@@ -1,0 +1,19 @@
+# Example deployment. Put a TLS-terminating reverse proxy in front of it for anything beyond localhost.
+services:
+  business-checklists:
+    build: .
+    image: business-checklists:0.1.0
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      TZ: Europe/Helsinki
+      # Set to "true" when users reach the app over HTTPS (recommended).
+      COOKIE_SECURE: "false"
+      # Set to "true" when running behind a reverse proxy that sets X-Forwarded-For.
+      TRUST_PROXY: "false"
+    volumes:
+      - business-checklists-data:/data
+
+volumes:
+  business-checklists-data:
