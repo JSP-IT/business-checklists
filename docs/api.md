@@ -81,6 +81,37 @@ checklists. `overdue` and `due_today` are `neutral` when zero. Errors: `401` wit
 missing or invalid token, `403` for a person without a role in the app or a disabled user, `503` when the provider
 cannot be reached.
 
+## JSP Business Suite feed
+
+`GET /api/suite/feed` gives the suite dashboard's "Today" feed the person's checklists for a day. It is
+authenticated like the summary above, with the same errors. `date` (`YYYY-MM-DD`) and `tz` (an IANA time zone such
+as `Europe/Helsinki`) choose the day; without them it is today in the server's time zone (`TZ`). An invalid `date`
+or `tz` gives `400` with `error: "validation"`.
+
+```
+GET /api/suite/feed?date=2026-12-07&tz=Europe/Helsinki
+Authorization: Bearer <access token>
+Accept-Language: en
+```
+
+```json
+{
+  "contract": 1,
+  "app": "business-checklists",
+  "date": "2026-12-07",
+  "items": [
+    { "id": "checklist:12:due", "kind": "agenda", "time": "2026-12-07T00:00:00+02:00", "allDay": true, "title": "Checklist due: Opening routine", "detail": "Your checklist, 2 of 6 items done", "tone": "warning", "url": "https://checklists.example.com/checklists/12" },
+    { "id": "checklist:9:completed", "kind": "activity", "time": "2026-12-07T08:41:12+02:00", "allDay": false, "title": "Checklist completed: Cash register check", "detail": "Completed by Shop Employee", "tone": "good", "url": "https://checklists.example.com/checklists/9" }
+  ]
+}
+```
+
+- `agenda` (all day, `warning`): open checklists due on the date that are the person's own or shared with the team,
+  own ones first.
+- `activity` (`good`): checklists completed during the day, up to now, that the person can see like in the
+  checklist list (employees: their own and shared ones; managers and admins: all), with who completed them.
+- At most 50 items, sorted by `time`. Titles are cut to 160 characters.
+
 ## Today view
 
 | Method | Path | Role | Description |

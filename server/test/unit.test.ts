@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, daysBetween, daysInMonth, isLeapYear, isoWeekday, mondayOf } from '../src/services/dates.ts';
+import { addDays, daysBetween, daysInMonth, formatInZone, instantInZone, isLeapYear, isoWeekday, isTimeZone, mondayOf, startOfDayInZone } from '../src/services/dates.ts';
 import { maskToWeekdays, nextOccurrences, occurrencesBetween, occursOn, weekdaysToMask, type RecurrenceRule } from '../src/services/recurrence.ts';
 import { checklistState, likePattern } from '../src/services/checklists.ts';
 import { csvField } from '../src/export/csv.ts';
@@ -35,6 +35,23 @@ describe('dates', () => {
     expect(daysInMonth(2028, 2)).toBe(29);
     expect(isLeapYear(1900)).toBe(false);
     expect(isLeapYear(2000)).toBe(true);
+  });
+
+  it('finds the start of a day in a time zone and formats instants with its offset', () => {
+    const start = (date: string, tz: string) => formatInZone(startOfDayInZone(date, tz), tz);
+    expect(new Date(startOfDayInZone('2026-12-07', 'Europe/Helsinki')).toISOString()).toBe('2026-12-06T22:00:00.000Z');
+    expect(start('2026-03-29', 'Europe/Helsinki')).toBe('2026-03-29T00:00:00+02:00'); // the day the clocks go forward
+    expect(start('2026-10-25', 'Europe/Helsinki')).toBe('2026-10-25T00:00:00+03:00'); // and back
+    expect(start('2026-12-07', 'Asia/Kolkata')).toBe('2026-12-07T00:00:00+05:30');
+    expect(start('2026-12-07', 'UTC')).toBe('2026-12-07T00:00:00+00:00');
+    expect(start('2026-09-06', 'America/Santiago')).toBe('2026-09-06T01:00:00-03:00'); // midnight is skipped
+    expect(formatInZone(Date.parse('2026-06-10T04:30:15.250Z'), 'America/New_York')).toBe('2026-06-10T00:30:15-04:00');
+    expect(formatInZone(instantInZone('2026-12-07', '10:15', 'Europe/Helsinki'), 'UTC')).toBe('2026-12-07T08:15:00+00:00');
+    expect(formatInZone(instantInZone('2026-03-29', '03:30', 'Europe/Helsinki'), 'Europe/Helsinki')).toBe('2026-03-29T04:30:00+03:00');
+    expect(isTimeZone('Europe/Helsinki')).toBe(true);
+    expect(isTimeZone('Mars/Olympus_Mons')).toBe(false);
+    expect(isTimeZone('+02:00')).toBe(false);
+    expect(isTimeZone('')).toBe(false);
   });
 });
 

@@ -908,6 +908,29 @@ export class ChecklistService {
     };
   }
 
+  /**
+   * The JSP Business Suite feed of a day: the open checklists due on the date that are the actor's own or shared, and
+   * the checklists the actor can see that were completed from `from` (inclusive) to `to` (exclusive), both UTC
+   * timestamps. At most `limit` of each.
+   */
+  feed(actor: Actor, date: string, from: string, to: string, limit: number): { due: ChecklistSummary[]; completed: ChecklistSummary[] } {
+    const scope = this.scope(actor);
+    const summaries = (cond: string, order: string, ...p: (string | number)[]) =>
+      (this.db.prepare(`${SUMMARY_SQL} WHERE ${scope.sql} AND ${cond} ORDER BY ${order} LIMIT ?`).all(...scope.params, ...p, limit) as unknown as Omit<
+        ChecklistSummary,
+        'state'
+      >[]).map((r) => this.withState(r));
+    return {
+      due: summaries(
+        "k.status = 'open' AND k.due_date = ? AND (k.assignee_id = ? OR k.assignee_id IS NULL)",
+        'k.assignee_id IS NULL, k.id',
+        date,
+        actor.id,
+      ),
+      completed: summaries("k.status = 'completed' AND k.completed_at >= ? AND k.completed_at < ?", 'k.completed_at, k.id', from, to),
+    };
+  }
+
   dashboard(actor: Actor) {
     const today = this.today();
     const scope = this.scope(actor);

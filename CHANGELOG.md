@@ -6,6 +6,15 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-07
+
+### Added
+
+- `GET /api/suite/feed`: the day's items and today's activity for the JSP Business Suite dashboard feed.
+- The feed shows the person's own and shared open checklists due on the day, and the checklists the person can see
+  that were completed during the day, with who completed them. `?date=YYYY-MM-DD&tz=<IANA zone>` chooses the day;
+  without them it is today in the server's time zone.
+
 ## [0.2.1] - 2026-12-06
 
 ### Changed
@@ -69,7 +78,8 @@ First release.
 - SQLite storage with automatic migrations, Finnish and English sample data (`npm run seed`), Docker image and
   Compose example.
 
-[Unreleased]: https://github.com/JSP-IT/business-checklists/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/JSP-IT/business-checklists/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/JSP-IT/business-checklists/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/JSP-IT/business-checklists/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/JSP-IT/business-checklists/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/JSP-IT/business-checklists/releases/tag/v0.1.0

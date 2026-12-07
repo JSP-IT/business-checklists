@@ -1,13 +1,17 @@
-// Single sign-on and the JSP Business Suite summary endpoint (integration contract version 1).
+// Single sign-on and the JSP Business Suite summary and feed endpoints (integration contract version 1).
 import { timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { AppContext } from '../http.ts';
-import { HttpError, parseCookies, sessionCookie } from '../http.ts';
+import { HttpError, parse, parseCookies, sessionCookie } from '../http.ts';
 import { linkIdentity, ROLES_BY_PRIVILEGE } from '../auth/link.ts';
 import { OidcUnavailableError, roleFromToken, safeNext, type Identity } from '../auth/oidc.ts';
 import { createSession, SESSION_COOKIE, type SessionUser } from '../auth/sessions.ts';
 import { pickLang, SSO_ERROR_CSS, ssoErrorPage, type SsoError } from '../auth/sso-messages.ts';
+import type { Lang } from '../export/labels.ts';
+import { serverTimeZone } from '../services/dates.ts';
+import { suiteFeedItems } from '../services/suite-feed.ts';
 import { APP_ID, APP_NAME, suiteSummaryItems } from '../services/suite-summary.ts';
+import { suiteFeedQuery } from '../validation.ts';
 
 /**
  * Holds the state of a pending sign-in in the browser. The provider's callback is a cross-site navigation, so this
@@ -103,13 +107,17 @@ export async function registerSsoRoutes(app: FastifyInstance, ctx: AppContext): 
     return reply.header('Set-Cookie', cookies).header('Cache-Control', 'no-store').redirect(pending.next, 303);
   });
 
-  /** Numbers for the JSP Business Suite dashboard, for a bearer access token of the provider. */
-  app.get('/api/suite/summary', async (req, reply) => {
+  /**
+   * The person behind a JSP Business Suite request, from the provider's bearer access token: linked like at sign-in,
+   * with the role from the token. Answers 401, 403 or 503 itself and then returns null.
+   */
+  const suitePerson = async (req: FastifyRequest, reply: FastifyReply): Promise<{ user: SessionUser; lang: Lang } | null> => {
     const oidc = requireOidc();
     reply.header('Cache-Control', 'no-store');
     const bearer = /^Bearer +([A-Za-z0-9._~+/-]+=*) *$/i.exec(req.headers.authorization ?? '')?.[1];
     if (!bearer) {
-      return reply.status(401).header('WWW-Authenticate', 'Bearer').send({ error: 'unauthenticated', message: 'Bearer token required' });
+      reply.status(401).header('WWW-Authenticate', 'Bearer').send({ error: 'unauthenticated', message: 'Bearer token required' });
+      return null;
     }
     let identity: Identity;
     try {
@@ -117,17 +125,41 @@ export async function registerSsoRoutes(app: FastifyInstance, ctx: AppContext): 
     } catch (err) {
       if (err instanceof OidcUnavailableError) {
         req.log.warn({ err }, 'single sign-on provider not reachable');
-        return reply.status(503).send({ error: 'unavailable', message: 'The sign-in service is not reachable' });
+        reply.status(503).send({ error: 'unavailable', message: 'The sign-in service is not reachable' });
+        return null;
       }
-      return reply
-        .status(401)
-        .header('WWW-Authenticate', 'Bearer error="invalid_token"')
-        .send({ error: 'invalid_token', message: 'Invalid access token' });
+      reply.status(401).header('WWW-Authenticate', 'Bearer error="invalid_token"').send({ error: 'invalid_token', message: 'Invalid access token' });
+      return null;
     }
     const lang = pickLang(req.headers['accept-language']);
     const link = linkIdentity(ctx.db, identity, roleFromToken(identity.roles, ROLES_BY_PRIVILEGE), lang, ctx.now());
-    if (!link.ok) return reply.status(403).send({ error: 'forbidden', message: 'No access to this app' });
+    if (!link.ok) {
+      reply.status(403).send({ error: 'forbidden', message: 'No access to this app' });
+      return null;
+    }
     const user = ctx.db.prepare('SELECT id, email, name, role, locale FROM users WHERE id = ?').get(link.userId) as unknown as SessionUser;
-    return { contract: 1, app: APP_ID, items: suiteSummaryItems(ctx, user, lang, ctx.config.publicUrl ?? '') };
+    return { user, lang };
+  };
+
+  /** Numbers for the JSP Business Suite dashboard, for a bearer access token of the provider. */
+  app.get('/api/suite/summary', async (req, reply) => {
+    const person = await suitePerson(req, reply);
+    if (!person) return reply;
+    return { contract: 1, app: APP_ID, items: suiteSummaryItems(ctx, person.user, person.lang, ctx.config.publicUrl ?? '') };
+  });
+
+  /** The person's day for the JSP Business Suite dashboard's feed: `?date=YYYY-MM-DD&tz=<IANA zone>`, both optional. */
+  app.get('/api/suite/feed', async (req, reply) => {
+    const person = await suitePerson(req, reply);
+    if (!person) return reply;
+    const q = parse(suiteFeedQuery, req.query);
+    // Without them: today in the app's own time zone, the one its due dates follow.
+    const day = { date: q.date ?? ctx.today(), tz: q.tz ?? serverTimeZone() };
+    return {
+      contract: 1,
+      app: APP_ID,
+      date: day.date,
+      items: suiteFeedItems(ctx, person.user, person.lang, ctx.config.publicUrl ?? '', day),
+    };
   });
 }

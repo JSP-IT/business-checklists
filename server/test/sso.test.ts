@@ -490,6 +490,191 @@ describe('suite summary', () => {
   });
 });
 
+describe('suite feed', () => {
+  const feed = (t: TestApp, token?: string, query = '', lang?: string) =>
+    t.app.inject({
+      method: 'GET',
+      url: `/api/suite/feed${query}`,
+      headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(lang ? { 'accept-language': lang } : {}) },
+    });
+  type Item = { id: string; kind: string; time: string; allDay: boolean; end?: string; title: string; detail?: string; tone: string; url: string };
+  type Feed = { contract: number; app: string; date: string; items: Item[] };
+
+  it('answers 404 without single sign-on', async () => {
+    const plain = await makeApp();
+    expect((await feed(plain, 'x')).statusCode).toBe(404);
+  });
+
+  it('checks the bearer token, the role and the query', async () => {
+    const t = await makeApp(new Date(`${TODAY}T09:00:00`), ssoConfig(true));
+    const admin = await setupAdmin(t.app);
+    const other = await userClient(t.app, admin, 'employee', 'other@example.com');
+
+    const noToken = await feed(t);
+    expect(noToken.statusCode).toBe(401);
+    expect(noToken.headers['www-authenticate']).toMatch(/^Bearer/);
+    expect(noToken.headers['cache-control']).toBe('no-store');
+    const invalid = await feed(t, await provider.signWithUnknownKey(person('sub-admin', ADMIN.email, CLIENT_ID, 'admin')));
+    expect(invalid.statusCode).toBe(401);
+    expect(invalid.headers['www-authenticate']).toMatch(/^Bearer error="invalid_token"/);
+    expect((await feed(t, await provider.sign(person('sub-x', 'x@example.com', CLIENT_ID)))).statusCode).toBe(403);
+    await admin.patch(`/api/users/${other.userId}`, { disabled: true });
+    expect((await feed(t, await provider.sign(person('sub-o', 'other@example.com', CLIENT_ID, 'employee')))).statusCode).toBe(403);
+
+    const token = await provider.sign(person('sub-admin', ADMIN.email, CLIENT_ID, 'admin'));
+    for (const query of ['?date=2026-02-30', '?date=tomorrow', '?date=2026-6-1', '?tz=Mars/Olympus_Mons', '?tz=', '?date=2026-06-10&tz=%2B02:00', '?tz=Europe/Nowhere']) {
+      const res = await feed(t, token, query);
+      expect(res.statusCode, query).toBe(400);
+      expect(res.json().error, query).toBe('validation');
+    }
+    const ok = await feed(t, token, `?date=${TODAY}&tz=America/New_York`);
+    expect(ok.statusCode, ok.body).toBe(200);
+    expect(ok.headers['cache-control']).toBe('no-store');
+    expect(ok.json()).toEqual({ contract: 1, app: 'business-checklists', date: TODAY, items: [] });
+  });
+
+  it('lists the person’s checklists due on the day and what was completed during it', async () => {
+    const t = await makeApp(new Date(`${TODAY}T09:00:00`), ssoConfig(true));
+    const admin = await setupAdmin(t.app);
+    const employee = await userClient(t.app, admin, 'employee', 'employee@example.com');
+    const other = await userClient(t.app, admin, 'employee', 'other@example.com');
+    const tpl = (await admin.post('/api/templates', { title: 'Opening', items: [{ title: 'Unlock', required: false }, { title: 'Lights', required: false }] })).json() as {
+      id: number;
+    };
+    const start = async (title: string, dueDate: string, assigneeId: number | null) => {
+      const res = await admin.post('/api/checklists', { templateId: tpl.id, title, dueDate, assigneeId });
+      expect(res.statusCode, res.body).toBe(201);
+      return (res.json() as { id: number }).id;
+    };
+    const mine = await start('Open the shop', TODAY, employee.userId);
+    const shared = await start('Water the plants', TODAY, null);
+    const others = await start('Count the till', TODAY, other.userId);
+    await start('Weekly cleaning', '2026-06-11', employee.userId);
+    await start('Yesterday’s round', '2026-06-09', employee.userId);
+    const doneYesterday = await start('Close the shop', '2026-06-09', employee.userId);
+    const doneByOther = await start('Order supplies', '2026-06-12', other.userId);
+    const doneShared = await start('Empty the bins', '2026-06-12', null);
+
+    t.clock.now = new Date('2026-06-09T18:00:00');
+    expect((await employee.post(`/api/checklists/${doneYesterday}/complete`, {})).statusCode).toBe(200);
+    t.clock.now = new Date(`${TODAY}T08:15:00`);
+    expect((await other.post(`/api/checklists/${doneByOther}/complete`, {})).statusCode).toBe(200);
+    t.clock.now = new Date(`${TODAY}T07:30:00`);
+    expect((await employee.patch(`/api/checklists/${mine}/items/${(await employee.get(`/api/checklists/${mine}`)).json().items[0].id}`, { done: true })).statusCode).toBe(200);
+    expect((await employee.post(`/api/checklists/${doneShared}/complete`, {})).statusCode).toBe(200);
+    t.clock.now = new Date(`${TODAY}T09:00:00`);
+
+    const employeeToken = await provider.sign(person('sub-e', 'employee@example.com', CLIENT_ID, 'employee'));
+    const res = await feed(t, employeeToken, `?date=${TODAY}&tz=Europe/Helsinki`, 'en');
+    expect(res.statusCode, res.body).toBe(200);
+    const body = res.json() as Feed;
+    expect(body).toMatchObject({ contract: 1, app: 'business-checklists', date: TODAY });
+    // Own first, then shared; another person's checklist is not visible to an employee at all.
+    expect(body.items).toEqual([
+      {
+        id: `checklist:${mine}:due`,
+        kind: 'agenda',
+        time: '2026-06-10T00:00:00+03:00',
+        allDay: true,
+        title: 'Checklist due: Open the shop',
+        detail: 'Your checklist, 1 of 2 items done',
+        tone: 'warning',
+        url: `${PUBLIC_URL}/checklists/${mine}`,
+      },
+      {
+        id: `checklist:${shared}:due`,
+        kind: 'agenda',
+        time: '2026-06-10T00:00:00+03:00',
+        allDay: true,
+        title: 'Checklist due: Water the plants',
+        detail: 'Shared with the team, 0 of 2 items done',
+        tone: 'warning',
+        url: `${PUBLIC_URL}/checklists/${shared}`,
+      },
+      {
+        id: `checklist:${doneShared}:completed`,
+        kind: 'activity',
+        time: '2026-06-10T07:30:00+03:00',
+        allDay: false,
+        title: 'Checklist completed: Empty the bins',
+        detail: 'Completed by employee user',
+        tone: 'good',
+        url: `${PUBLIC_URL}/checklists/${doneShared}`,
+      },
+    ]);
+    expect(body.items.some((i) => i.id.startsWith(`checklist:${others}:`) || i.id.startsWith(`checklist:${doneByOther}:`))).toBe(false);
+    // The same as the employee's own pages show.
+    expect((await employee.get(`/api/checklists/${others}`)).statusCode).toBe(404);
+    expect((await employee.get(`/api/checklists/${doneByOther}`)).statusCode).toBe(404);
+
+    // Finnish, and the person's day in another time zone: 07:30 in Helsinki is 00:30 in New York.
+    const fi = (await feed(t, employeeToken, `?date=${TODAY}&tz=America/New_York`, 'fi')).json() as Feed;
+    expect(fi.items.map((i) => [i.time, i.title, i.detail])).toEqual([
+      ['2026-06-10T00:00:00-04:00', 'Tarkistuslista erääntyy: Open the shop', 'Oma tarkistuslista, 1/2 kohtaa tehty'],
+      ['2026-06-10T00:00:00-04:00', 'Tarkistuslista erääntyy: Water the plants', 'Tiimin yhteinen, 0/2 kohtaa tehty'],
+      ['2026-06-10T00:30:00-04:00', 'Tarkistuslista valmis: Empty the bins', 'Kuittaaja: employee user'],
+    ]);
+    const nyYesterday = (await feed(t, employeeToken, '?date=2026-06-09&tz=America/New_York')).json() as Feed;
+    expect(nyYesterday.items.map((i) => [i.kind, i.time])).toEqual([
+      ['agenda', '2026-06-09T00:00:00-04:00'],
+      ['activity', '2026-06-09T11:00:00-04:00'],
+    ]);
+
+    // A manager sees every completion but only their own and shared checklists on the agenda.
+    const managerToken = await provider.sign(person('sub-m', 'manager@example.com', CLIENT_ID, 'manager'));
+    const manager = (await feed(t, managerToken, '', 'en')).json() as Feed;
+    expect(manager.date).toBe(TODAY);
+    expect(manager.items.map((i) => i.id)).toEqual([`checklist:${shared}:due`, `checklist:${doneShared}:completed`, `checklist:${doneByOther}:completed`]);
+    expect(manager.items[2]).toMatchObject({ time: '2026-06-10T08:15:00+03:00', detail: 'Completed by employee user' });
+
+    // Other days: yesterday's completion, nothing due tomorrow that is not the person's; no activity in the future.
+    const yesterday = (await feed(t, employeeToken, '?date=2026-06-09&tz=Europe/Helsinki', 'en')).json() as Feed;
+    expect(yesterday.items.map((i) => i.id)).toEqual([expect.stringMatching(/:due$/), `checklist:${doneYesterday}:completed`]);
+    expect(yesterday.items[1]!.time).toBe('2026-06-09T18:00:00+03:00');
+    const tomorrow = (await feed(t, employeeToken, '?date=2026-06-11&tz=Europe/Helsinki', 'en')).json() as Feed;
+    expect(tomorrow.items.map((i) => [i.kind, i.title])).toEqual([['agenda', 'Checklist due: Weekly cleaning']]);
+  });
+
+  it('leaves out completions later than now and returns at most 50 items, sorted by time', async () => {
+    const t = await makeApp(new Date(`${TODAY}T09:00:00`), ssoConfig(true));
+    const admin = await setupAdmin(t.app);
+    const tpl = (await admin.post('/api/templates', { title: 'Round', items: [{ title: 'Check', required: false }] })).json() as { id: number };
+    const ids: number[] = [];
+    for (let i = 0; i < 55; i += 1) {
+      const res = await admin.post('/api/checklists', { templateId: tpl.id, title: `Round ${i}`, dueDate: i < 52 ? TODAY : '2026-06-12', assigneeId: null });
+      ids.push((res.json() as { id: number }).id);
+    }
+    t.clock.now = new Date(`${TODAY}T08:00:00`);
+    await admin.post(`/api/checklists/${ids[53]}/complete`, {});
+    await admin.post(`/api/checklists/${ids[54]}/complete`, {});
+    t.clock.now = new Date(`${TODAY}T09:00:00`);
+    // A completion stamped later than now (a clock that went back) is not shown yet.
+    t.db.prepare('UPDATE checklists SET completed_at = ? WHERE id = ?').run(new Date(`${TODAY}T10:00:00`).toISOString(), ids[54]!);
+
+    const token = await provider.sign(person('sub-admin', ADMIN.email, CLIENT_ID, 'admin'));
+    const items = ((await feed(t, token, `?date=${TODAY}&tz=Europe/Helsinki`)).json() as Feed).items;
+    expect(items).toHaveLength(50);
+    expect(items.every((i) => i.kind === 'agenda' && i.url.startsWith(`${PUBLIC_URL}/checklists/`))).toBe(true);
+    for (const i of items) expect(i.id).toMatch(/^[a-z0-9_.:-]{1,80}$/);
+
+    // Fewer agenda items leave room for the activity, after them in time.
+    t.db.prepare("UPDATE checklists SET status = 'cancelled' WHERE id IN (SELECT id FROM checklists WHERE due_date = ? LIMIT 50)").run(TODAY);
+    const rest = ((await feed(t, token, `?date=${TODAY}&tz=Europe/Helsinki`)).json() as Feed).items;
+    expect(rest.map((i) => [i.kind, i.time])).toEqual([
+      ['agenda', '2026-06-10T00:00:00+03:00'],
+      ['agenda', '2026-06-10T00:00:00+03:00'],
+      ['activity', '2026-06-10T08:00:00+03:00'],
+    ]);
+    const times = rest.map((i) => Date.parse(i.time));
+    expect([...times].sort((a, b) => a - b)).toEqual(times);
+    // A long title is cut to 160 characters.
+    t.db.prepare('UPDATE checklists SET title = ? WHERE id = ?').run('x'.repeat(200), ids[53]!);
+    const long = ((await feed(t, token, `?date=${TODAY}&tz=Europe/Helsinki`)).json() as Feed).items.find((i) => i.kind === 'activity')!;
+    expect(long.title).toHaveLength(160);
+    expect(long.title.endsWith('…')).toBe(true);
+  });
+});
+
 describe('configuration', () => {
   it('leaves single sign-on off and password sign-in on by default', async () => {
     const c = loadConfig({ NODE_ENV: 'test' });
