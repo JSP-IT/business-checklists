@@ -27,7 +27,8 @@ unbounded number of checklists).
 
 - **Authentication:** every API endpoint except health, sign-in and first-run setup requires a session.
   Passwords are hashed with scrypt and a per-password salt. Failed sign-ins are rate-limited per IP and per
-  account. The JSP Business Suite summary endpoint accepts only a bearer access token of the configured provider.
+  account. The JSP Business Suite summary and feed endpoints accept only a bearer access token of the configured
+  provider.
 - **Single sign-on (optional):** the authorization code flow with PKCE, `state` and `nonce`. The pending state is
   kept on the server and bound to the browser with a short-lived (10 minutes) `HttpOnly`, `SameSite=Lax` cookie;
   each state works once. ID tokens and access tokens are checked for their signature against the provider's key

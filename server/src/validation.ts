@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MIN_PASSWORD_LENGTH } from './auth/password.ts';
+import { isTimeZone } from './services/dates.ts';
 import { MAX_INTERVAL } from './services/recurrence.ts';
 
 /** Trimmed text with a maximum length. Control characters other than tab/newline are rejected. */
@@ -23,6 +24,12 @@ export const isoDate = z
     const d = new Date(`${s}T00:00:00Z`);
     return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(s) && s >= '2000-01-01' && s <= '2199-12-31';
   }, 'Invalid date');
+
+/** An IANA time zone the runtime knows, e.g. Europe/Helsinki. */
+export const timeZone = z.string().max(64).refine(isTimeZone, 'Unknown time zone');
+
+/** Query of the JSP Business Suite feed: the day and the time zone that defines it, both optional. */
+export const suiteFeedQuery = z.object({ date: isoDate.optional(), tz: timeZone.optional() });
 
 export const id = z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 export const idParams = z.object({ id });
