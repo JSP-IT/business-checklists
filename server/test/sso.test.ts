@@ -10,6 +10,7 @@ import { linkIdentity } from '../src/auth/link.ts';
 import { roleFromToken, safeNext, type Identity } from '../src/auth/oidc.ts';
 import { hasPassword, NO_PASSWORD, verifyPassword } from '../src/auth/password.ts';
 import { pickLang } from '../src/auth/sso-messages.ts';
+import { SIGNED_OUT_COOKIE, SSO_AUTO_COOKIE } from '../src/routes/auth.ts';
 import { OIDC_COOKIE } from '../src/routes/sso.ts';
 
 const CLIENT_ID = 'business-checklists';
@@ -329,6 +330,72 @@ describe('single sign-on only (AUTH_LOCAL_LOGIN=false)', () => {
     // Roles and deactivation can still be changed in the app (the next sign-in replaces the role).
     expect((await admin.patch(`/api/users/${employeeId}`, { role: 'manager' })).statusCode).toBe(200);
     expect((await admin.patch(`/api/users/${employeeId}`, { disabled: true })).statusCode).toBe(200);
+  });
+});
+
+describe('sign-in page with single sign-on only', () => {
+  let t: TestApp;
+  beforeEach(async () => {
+    t = await makeApp(new Date(`${TODAY}T09:00:00`), ssoConfig(false));
+  });
+
+  const status = (cookie = '') => t.app.inject({ method: 'GET', url: '/api/auth/status', headers: cookie ? { cookie } : {} });
+
+  it('goes straight to single sign-on, at most once a minute', async () => {
+    const first = await status();
+    expect(first.json()).toMatchObject({ user: null, ssoAuto: true, signedOut: false });
+    // The loop guard: a short-lived cookie for the whole app.
+    const guard = cookieOf(first.headers['set-cookie'], SSO_AUTO_COOKIE)!;
+    expect(guard).toBe('bc_sso_auto=1; Path=/; HttpOnly; SameSite=Lax; Max-Age=60');
+    const again = await status(guard.split(';')[0]);
+    expect(again.json()).toMatchObject({ user: null, ssoAuto: false, signedOut: false });
+    expect(again.headers['set-cookie']).toBeUndefined();
+    // Single sign-on returns to the page the person wanted, and only to a local one.
+    expect((await signIn(t, person('sub-n', 'next@example.com', CLIENT_ID, 'employee'), { next: '/checklists/7?tab=items' })).callback.headers.location).toBe('/checklists/7?tab=items');
+    for (const next of ['//evil.example', 'https://evil.example']) {
+      expect((await signIn(t, person('sub-n', 'next@example.com', CLIENT_ID, 'employee'), { next })).callback.headers.location).toBe('/');
+    }
+  });
+
+  it('stays on the sign-in page with a notice after signing out', async () => {
+    const { client } = await signIn(t, person('sub-o', 'out@example.com', CLIENT_ID, 'employee'));
+    const signedInStatus = await client.get('/api/auth/status');
+    expect(signedInStatus.json()).toMatchObject({ user: { email: 'out@example.com' }, ssoAuto: false, signedOut: false });
+    expect(signedInStatus.headers['set-cookie']).toBeUndefined();
+    const out = await client.post('/api/auth/logout');
+    expect(out.json().logoutUrl).toBeTruthy();
+    const flag = cookieOf(out.headers['set-cookie'], SIGNED_OUT_COOKIE)!;
+    expect(flag).toBe('bc_signed_out=1; Path=/; HttpOnly; SameSite=Lax; Max-Age=600');
+    expect(cookieOf(out.headers['set-cookie'], 'bc_session')).toMatch(/Max-Age=0/);
+    // Back from the provider's sign-out: the page shows the notice and waits for a click.
+    const back = await status(flag.split(';')[0]);
+    expect(back.json()).toMatchObject({ user: null, ssoAuto: false, signedOut: true });
+    expect(back.headers['set-cookie']).toBeUndefined();
+    // Signing in again clears the flag.
+    const again = await signIn(t, person('sub-o', 'out@example.com', CLIENT_ID, 'employee'));
+    const cleared = await status(`${again.client.cookie}; ${flag.split(';')[0]}`);
+    expect(cleared.json()).toMatchObject({ user: { email: 'out@example.com' }, signedOut: false });
+    expect(cookieOf(cleared.headers['set-cookie'], SIGNED_OUT_COOKIE)).toMatch(/^bc_signed_out=; .*Max-Age=0/);
+  });
+
+  it('marks the flags Secure like the session cookie', async () => {
+    const secure = await makeApp(new Date(`${TODAY}T09:00:00`), { ...ssoConfig(false), cookieSecure: true });
+    expect(cookieOf((await secure.app.inject({ method: 'GET', url: '/api/auth/status' })).headers['set-cookie'], SSO_AUTO_COOKIE)).toMatch(/; Secure$/);
+    await secure.app.close();
+  });
+
+  it('changes nothing with password sign-in on or without single sign-on', async () => {
+    for (const overrides of [ssoConfig(true), {}]) {
+      const other = await makeApp(new Date(`${TODAY}T09:00:00`), overrides);
+      const anon = await other.app.inject({ method: 'GET', url: '/api/auth/status', headers: { cookie: 'bc_signed_out=1' } });
+      expect(anon.json()).not.toHaveProperty('ssoAuto');
+      expect(anon.json()).not.toHaveProperty('signedOut');
+      expect(anon.headers['set-cookie']).toBeUndefined();
+      const admin = await setupAdmin(other.app);
+      const out = await admin.post('/api/auth/logout');
+      expect(cookieOf(out.headers['set-cookie'], SIGNED_OUT_COOKIE)).toBeUndefined();
+      await other.app.close();
+    }
   });
 });
 

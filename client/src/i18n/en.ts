@@ -64,6 +64,7 @@ export const en = {
   'auth.invalid': 'Invalid email or password.',
   'auth.rateLimited': 'Too many failed attempts. Wait a few minutes and try again.',
   'auth.sessionExpired': 'Your session has ended. Please sign in again.',
+  'auth.signedOut': 'You have signed out.',
   'auth.sso': 'Sign in with single sign-on',
   'auth.ssoNamed': 'Sign in with {name}',
   'auth.ssoText': 'Sign in with your organization’s account.',

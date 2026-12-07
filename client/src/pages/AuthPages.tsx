@@ -1,11 +1,12 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
 import { ApiError, api, fieldErrors } from '../api/client.ts';
 import { useAuth } from '../auth.tsx';
+import { browser } from '../browser.ts';
 import { useI18n } from '../i18n/index.tsx';
 import { LanguageSwitch } from '../components/Layout.tsx';
 import { Logo } from '../components/Logo.tsx';
-import { Field, Notice, errorMessage } from '../components/ui.tsx';
+import { Field, Loading, Notice, errorMessage } from '../components/ui.tsx';
 
 function AuthFrame({ title, text, children }: { title: string; text: string; children: ReactNode }) {
   const { t } = useI18n();
@@ -35,13 +36,17 @@ function AuthFrame({ title, text, children }: { title: string; text: string; chi
   );
 }
 
+/** Where single sign-on starts, returning to the page the person wanted (the server accepts only local paths). */
+function useSsoLoginUrl(): string {
+  const location = useLocation();
+  return `/auth/oidc/login?next=${encodeURIComponent(location.pathname + location.search)}`;
+}
+
 /** The single sign-on button: a plain link, as sign-in leaves the app for the provider. */
 function SsoButton({ providerName, primary }: { providerName: string | null; primary: boolean }) {
   const { t } = useI18n();
-  const location = useLocation();
-  const next = encodeURIComponent(location.pathname + location.search);
   return (
-    <a href={`/auth/oidc/login?next=${next}`} className={`button button--block ${primary ? 'button--primary' : ''}`}>
+    <a href={useSsoLoginUrl()} className={`button button--block ${primary ? 'button--primary' : ''}`}>
       {providerName ? t('auth.ssoNamed', { name: providerName }) : t('auth.sso')}
     </a>
   );
@@ -56,6 +61,16 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const ssoLoginUrl = useSsoLoginUrl();
+  // With single sign-on only, go straight to the provider unless there is something to tell (the server leaves
+  // ssoAuto off after sign-out and for a minute after the last time).
+  const ssoAuto = status?.ssoAuto === true && sso !== null && !localLogin && !sessionExpired;
+
+  useEffect(() => {
+    if (ssoAuto) browser.assign(ssoLoginUrl);
+  }, [ssoAuto, ssoLoginUrl]);
+
+  if (ssoAuto) return <Loading />;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -75,6 +90,7 @@ export function LoginPage() {
   return (
     <AuthFrame title={t('auth.welcome')} text={localLogin ? t('auth.welcomeText') : t('auth.ssoText')}>
       {sessionExpired && !error && <Notice kind="warning">{t('auth.sessionExpired')}</Notice>}
+      {status?.signedOut && sso && !localLogin && !sessionExpired && <Notice kind="success">{t('auth.signedOut')}</Notice>}
       {error && <Notice kind="error">{error}</Notice>}
       {sso && <SsoButton providerName={sso.providerName} primary />}
       {sso && localLogin && <p className="auth__or">{t('auth.orPassword')}</p>}

@@ -66,6 +66,7 @@ export const fi: Record<MessageKey, string> = {
   'auth.invalid': 'Väärä sähköposti tai salasana.',
   'auth.rateLimited': 'Liian monta epäonnistunutta yritystä. Odota muutama minuutti ja yritä uudelleen.',
   'auth.sessionExpired': 'Istuntosi on päättynyt. Kirjaudu uudelleen.',
+  'auth.signedOut': 'Olet kirjautunut ulos.',
   'auth.sso': 'Kirjaudu kertakirjautumisella',
   'auth.ssoNamed': 'Kirjaudu: {name}',
   'auth.ssoText': 'Kirjaudu organisaatiosi tunnuksella.',
