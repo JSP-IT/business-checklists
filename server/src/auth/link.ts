@@ -23,7 +23,8 @@ const cleanName = (s: string) => s.replace(/[\u0000-\u001F\u007F]+/g, ' ').trim(
  * Finds or creates the local user of a single sign-on identity and brings their name, email and role up to date:
  *
  * 1. the user linked to the token's subject;
- * 2. otherwise the user with the token's email address, if the provider has verified it (the user gets linked);
+ * 2. otherwise the user with the token's email address, if the provider has verified it and it is not a demo user
+ *    (the user gets linked);
  * 3. otherwise a new user without a usable password.
  *
  * The provider decides the role, so the last-administrator rule of the user admin does not apply. A deactivated user
@@ -53,12 +54,13 @@ export function linkIdentity(db: Db, identity: Identity, role: Role | null, loca
       return linked.disabled ? { ok: false, reason: 'inactive' } : { ok: true, userId: linked.id };
     }
 
-    const byEmail = db.prepare('SELECT id, oidc_subject, disabled FROM users WHERE email = ?').get(email) as
-      | { id: number; oidc_subject: string | null; disabled: number }
+    const byEmail = db.prepare('SELECT id, oidc_subject, disabled, demo FROM users WHERE email = ?').get(email) as
+      | { id: number; oidc_subject: string | null; disabled: number; demo: number }
       | undefined;
     if (byEmail) {
-      // Already linked to another single sign-on account, or the provider has not verified the address.
-      if (byEmail.oidc_subject || !identity.emailVerified) return { ok: false, reason: 'email_conflict' };
+      // Already linked to another single sign-on account, the provider has not verified the address, or a demo user
+      // (who is never a real person).
+      if (byEmail.oidc_subject || !identity.emailVerified || byEmail.demo) return { ok: false, reason: 'email_conflict' };
       db.prepare('UPDATE users SET oidc_subject = ?, name = ?, role = ?, updated_at = ? WHERE id = ?').run(
         identity.subject,
         name,

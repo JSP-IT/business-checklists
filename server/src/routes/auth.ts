@@ -103,14 +103,15 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
     if (keys.some((k) => ctx.loginLimiter.isBlocked(k))) {
       throw new HttpError(429, 'Too many failed sign-in attempts. Try again later.', 'rate_limited');
     }
-    const user = ctx.db.prepare('SELECT id, password_hash, disabled FROM users WHERE email = ?').get(body.email) as
-      | { id: number; password_hash: string; disabled: number }
+    const user = ctx.db.prepare('SELECT id, password_hash, disabled, demo FROM users WHERE email = ?').get(body.email) as
+      | { id: number; password_hash: string; disabled: number; demo: number }
       | undefined;
     // Always run one hash verification so response time does not reveal whether the account exists or has a password
     // (users created by single sign-on have none).
     const usable = user && hasPassword(user.password_hash);
     const ok = (await verifyPassword(body.password, usable ? user.password_hash : await getDummyHash())) && usable;
-    if (!user || !ok || user.disabled) {
+    // Demo users are never real people and cannot sign in, even if someone gave them a password.
+    if (!user || !ok || user.disabled || user.demo) {
       keys.forEach((k) => ctx.loginLimiter.fail(k));
       throw new HttpError(401, 'Invalid email or password', 'invalid_credentials');
     }

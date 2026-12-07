@@ -125,6 +125,12 @@ export function startOfDayInZone(date: string, tz: string): number {
   return instantInZone(date, '00:00', tz);
 }
 
+/** The calendar date (YYYY-MM-DD) of an instant in a time zone. */
+export function dateInZone(ms: number, tz: string): string {
+  const z = zoned(ms, tz);
+  return `${String(z.year).padStart(4, '0')}-${String(z.month).padStart(2, '0')}-${String(z.day).padStart(2, '0')}`;
+}
+
 /** An instant as RFC 3339 with the zone's offset, to the second, e.g. 2026-12-07T10:00:00+02:00. */
 export function formatInZone(ms: number, tz: string): string {
   const z = zoned(ms, tz);

@@ -304,6 +304,18 @@ export interface Schedule extends ScheduleInput {
   nextOccurrences: string[];
 }
 
+/** A checklist that a schedule will create on a later day. */
+export interface ProjectedChecklist {
+  scheduleId: number;
+  templateId: number;
+  title: string;
+  itemCount: number;
+  occurrenceDate: string;
+  dueDate: string;
+  /** Shared with the team rather than the person's own. */
+  shared: boolean;
+}
+
 interface ScheduleRow {
   id: number;
   template_id: number;
@@ -461,6 +473,48 @@ export class ScheduleService {
       }
     }
     return out.sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title)).slice(0, 20);
+  }
+
+  /**
+   * The checklists that the active schedules will create after today and that are due from `from` to `to` (dates,
+   * inclusive), for the JSP Business Suite agenda: those of the user and the shared ones. A schedule whose responsible
+   * person was deactivated creates shared checklists, so those count as shared.
+   */
+  projected(userId: number, from: string, to: string): ProjectedChecklist[] {
+    const today = this.today();
+    const rows = this.db
+      .prepare(
+        `SELECT s.*, u.name AS assignee_name, u.disabled AS assignee_disabled, v.title,
+                (SELECT COUNT(*) FROM template_items i WHERE i.version_id = v.id) AS item_count
+           FROM schedules s
+           JOIN templates t ON t.id = s.template_id AND t.archived_at IS NULL
+           JOIN template_versions v ON v.template_id = t.id AND v.version = t.current_version
+           LEFT JOIN users u ON u.id = s.assignee_id
+          WHERE s.active = 1 AND (s.assignee_id IS NULL OR s.assignee_id = ? OR u.disabled = 1)`,
+      )
+      .all(userId) as unknown as (ScheduleRow & { title: string; item_count: number })[];
+    const out: ProjectedChecklist[] = [];
+    for (const r of rows) {
+      const s = this.map(r);
+      // Occurrences up to today (and up to the last generated one) already have their checklists.
+      const first = addDays(maxDate(today, s.lastGeneratedOn ?? today), 1);
+      const start = maxDate(first, addDays(from, -s.dueOffsetDays));
+      const end = addDays(to, -s.dueOffsetDays);
+      if (start > end) continue;
+      const shared = r.assignee_id === null || r.assignee_disabled === 1;
+      for (const date of occurrencesBetween(ruleOf(s), start, end)) {
+        out.push({
+          scheduleId: r.id,
+          templateId: r.template_id,
+          title: r.title,
+          itemCount: r.item_count,
+          occurrenceDate: date,
+          dueDate: addDays(date, s.dueOffsetDays),
+          shared,
+        });
+      }
+    }
+    return out;
   }
 
   /** Schedules whose checklists are due to be created, with the occurrence dates to create. */
@@ -722,7 +776,8 @@ export class ChecklistService {
 
   /**
    * Creates a checklist from the template's current version. The title, description and items are copied, so later
-   * template changes do not alter it. Returns null when a scheduled occurrence already has a checklist.
+   * template changes do not alter it. Returns null when a scheduled occurrence already has a checklist. A checklist
+   * of a demo schedule is demo data too, so removing the demo data removes it.
    */
   create(
     templateId: number,
@@ -739,8 +794,8 @@ export class ChecklistService {
       const r = this.db
         .prepare(
           `INSERT INTO checklists (template_id, template_version, schedule_id, occurrence_date, title, description, category_id,
-             assignee_id, due_date, status, created_by, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)
+             assignee_id, due_date, status, created_by, created_at, updated_at, demo)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, COALESCE((SELECT demo FROM schedules WHERE id = ?), 0))
            ON CONFLICT (schedule_id, occurrence_date) DO NOTHING`,
         )
         .run(
@@ -756,11 +811,15 @@ export class ChecklistService {
           actor?.id ?? null,
           ts,
           ts,
+          opts.scheduleId ?? null,
         );
       if (r.changes === 0) return null;
       const id = Number(r.lastInsertRowid);
-      const insert = this.db.prepare('INSERT INTO checklist_items (checklist_id, position, title, instructions, required) VALUES (?, ?, ?, ?, ?)');
-      for (const item of this.templates.items(templateId, t.version)) insert.run(id, item.position, item.title, item.instructions, item.required ? 1 : 0);
+      const insert = this.db.prepare(
+        `INSERT INTO checklist_items (checklist_id, position, title, instructions, required, demo)
+         VALUES (?, ?, ?, ?, ?, (SELECT demo FROM checklists WHERE id = ?))`,
+      );
+      for (const item of this.templates.items(templateId, t.version)) insert.run(id, item.position, item.title, item.instructions, item.required ? 1 : 0, id);
       return id;
     });
   }
@@ -908,27 +967,38 @@ export class ChecklistService {
     };
   }
 
-  /**
-   * The JSP Business Suite feed of a day: the open checklists due on the date that are the actor's own or shared, and
-   * the checklists the actor can see that were completed from `from` (inclusive) to `to` (exclusive), both UTC
-   * timestamps. At most `limit` of each.
-   */
-  feed(actor: Actor, date: string, from: string, to: string, limit: number): { due: ChecklistSummary[]; completed: ChecklistSummary[] } {
+  private summaries(actor: Actor, cond: string, order: string, limit: number, ...p: (string | number)[]): ChecklistSummary[] {
     const scope = this.scope(actor);
-    const summaries = (cond: string, order: string, ...p: (string | number)[]) =>
-      (this.db.prepare(`${SUMMARY_SQL} WHERE ${scope.sql} AND ${cond} ORDER BY ${order} LIMIT ?`).all(...scope.params, ...p, limit) as unknown as Omit<
+    return (
+      this.db.prepare(`${SUMMARY_SQL} WHERE ${scope.sql} AND ${cond} ORDER BY ${order} LIMIT ?`).all(...scope.params, ...p, limit) as unknown as Omit<
         ChecklistSummary,
         'state'
-      >[]).map((r) => this.withState(r));
-    return {
-      due: summaries(
-        "k.status = 'open' AND k.due_date = ? AND (k.assignee_id = ? OR k.assignee_id IS NULL)",
-        'k.assignee_id IS NULL, k.id',
-        date,
-        actor.id,
-      ),
-      completed: summaries("k.status = 'completed' AND k.completed_at >= ? AND k.completed_at < ?", 'k.completed_at, k.id', from, to),
-    };
+      >[]
+    ).map((r) => this.withState(r));
+  }
+
+  /**
+   * For the JSP Business Suite feed and agenda: the open checklists due from `from` to `to` (dates, inclusive) that are
+   * the actor's own or shared, by due date, own ones first. At most `limit`.
+   */
+  dueBetween(actor: Actor, from: string, to: string, limit: number): ChecklistSummary[] {
+    return this.summaries(
+      actor,
+      "k.status = 'open' AND k.due_date >= ? AND k.due_date <= ? AND (k.assignee_id = ? OR k.assignee_id IS NULL)",
+      'k.due_date, k.assignee_id IS NULL, k.id',
+      limit,
+      from,
+      to,
+      actor.id,
+    );
+  }
+
+  /**
+   * For the JSP Business Suite feed: the checklists the actor can see that were completed from `from` (inclusive) to
+   * `to` (exclusive), both UTC timestamps. At most `limit`.
+   */
+  completedBetween(actor: Actor, from: string, to: string, limit: number): ChecklistSummary[] {
+    return this.summaries(actor, "k.status = 'completed' AND k.completed_at >= ? AND k.completed_at < ?", 'k.completed_at, k.id', limit, from, to);
   }
 
   dashboard(actor: Actor) {

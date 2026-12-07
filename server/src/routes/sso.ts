@@ -1,4 +1,5 @@
-// Single sign-on and the JSP Business Suite summary and feed endpoints (integration contract version 1).
+// Single sign-on and the JSP Business Suite summary, feed, agenda and demo data endpoints (integration contract
+// version 1).
 import { timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { AppContext } from '../http.ts';
@@ -9,9 +10,10 @@ import { createSession, SESSION_COOKIE, type SessionUser } from '../auth/session
 import { pickLang, SSO_ERROR_CSS, ssoErrorPage, type SsoError } from '../auth/sso-messages.ts';
 import type { Lang } from '../export/labels.ts';
 import { serverTimeZone } from '../services/dates.ts';
-import { suiteFeedItems } from '../services/suite-feed.ts';
+import { addDemo, demoStatus, removeDemo } from '../services/suite-demo.ts';
+import { suiteAgendaItems, suiteFeedItems } from '../services/suite-feed.ts';
 import { APP_ID, APP_NAME, suiteSummaryItems } from '../services/suite-summary.ts';
-import { suiteFeedQuery } from '../validation.ts';
+import { suiteAgendaQuery, suiteDemoQuery, suiteFeedQuery } from '../validation.ts';
 
 /**
  * Holds the state of a pending sign-in in the browser. The provider's callback is a cross-site navigation, so this
@@ -161,5 +163,53 @@ export async function registerSsoRoutes(app: FastifyInstance, ctx: AppContext): 
       date: day.date,
       items: suiteFeedItems(ctx, person.user, person.lang, ctx.config.publicUrl ?? '', day),
     };
+  });
+
+  /** The person's agenda for the suite's calendars: `?from=YYYY-MM-DD&to=YYYY-MM-DD` (at most 92 days) `&tz=<zone>`. */
+  app.get('/api/suite/agenda', async (req, reply) => {
+    const person = await suitePerson(req, reply);
+    if (!person) return reply;
+    const q = parse(suiteAgendaQuery, req.query);
+    const range = { from: q.from, to: q.to, tz: q.tz ?? serverTimeZone() };
+    return {
+      contract: 1,
+      app: APP_ID,
+      from: range.from,
+      to: range.to,
+      items: suiteAgendaItems(ctx, person.user, person.lang, ctx.config.publicUrl ?? '', range),
+    };
+  });
+
+  /** The suite's demo data: whether it is there (any role), adding it and removing it (administrators). */
+  const demoAnswer = (demo: { present: boolean; items: number }) => ({ contract: 1, app: APP_ID, demo });
+  const demoAdmin = async (req: FastifyRequest, reply: FastifyReply) => {
+    const person = await suitePerson(req, reply);
+    if (!person) return null;
+    if (person.user.role !== 'admin') {
+      reply.status(403).send({ error: 'forbidden', message: 'Only administrators can change the demo data' });
+      return null;
+    }
+    return person;
+  };
+
+  app.get('/api/suite/demo', async (req, reply) => {
+    const person = await suitePerson(req, reply);
+    if (!person) return reply;
+    return demoAnswer(demoStatus(ctx.db));
+  });
+
+  /** Adds a fresh set of demo data, in the Accept-Language language, dated relative to today in `?tz=<zone>`. */
+  app.post('/api/suite/demo', async (req, reply) => {
+    const person = await demoAdmin(req, reply);
+    if (!person) return reply;
+    const q = parse(suiteDemoQuery, req.query);
+    return demoAnswer(addDemo(ctx, person.user, person.lang, q.tz ?? serverTimeZone()));
+  });
+
+  /** Removes the demo data and nothing else. */
+  app.delete('/api/suite/demo', async (req, reply) => {
+    const person = await demoAdmin(req, reply);
+    if (!person) return reply;
+    return demoAnswer(removeDemo(ctx.db));
   });
 }
