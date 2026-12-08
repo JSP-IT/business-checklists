@@ -13,7 +13,7 @@ const checklist = {
   assigneeId: 3, assigneeName: 'Sara Nieminen', dueDate: '2026-06-10', status: 'open', state: 'open', templateId: 2,
   templateVersion: 1, scheduleId: 1, occurrenceDate: '2026-06-10', itemCount: 2, doneCount: 0, requiredCount: 1,
   requiredDoneCount: 0, completedAt: null, completedByName: '', createdAt: '2026-06-10T04:00:00.000Z', description: 'Every morning',
-  completionNote: '', createdByName: null, templateCurrentVersion: 2, comments: [],
+  completionNote: '', createdByName: null, templateCurrentVersion: 2, source: null, comments: [],
   items: [item(1, 'Unlock the door', { instructions: 'Use the staff entrance' }), item(2, 'Water the plants', { required: false })],
   permissions: { canWork: true, canManage: false, canDelete: false },
 };
@@ -93,6 +93,37 @@ describe('working through a checklist', () => {
     expect(await screen.findByText('You can view this checklist but not work on it.')).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'Mark “Unlock the door” as done' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: /Complete checklist/ })).not.toBeInTheDocument();
+  });
+
+  it('shows where a task from another suite app came from, with a link in a new tab', async () => {
+    const task = {
+      ...checklist, templateId: null, templateVersion: null, templateCurrentVersion: null, scheduleId: null, occurrenceDate: null,
+      title: 'Order the inventory list', description: 'Agreed in the weekly meeting.', itemCount: 1,
+      items: [item(1, 'Order the inventory list')],
+      source: { app: 'meeting-minutes', appName: 'Meeting Minutes', title: 'Weekly meeting 7.12.2026', url: 'https://meetings.example.test/meetings/12' },
+    };
+    let body: Record<string, unknown> = task;
+    let user = employee;
+    mockFetch((url) => {
+      if (url === '/api/auth/status') return status(user);
+      if (url === '/api/checklists/7') return { body };
+      return undefined;
+    });
+    const { unmount } = renderWithProviders(<AppRoutes />, { path: '/checklists/7' });
+    const link = await screen.findByRole('link', { name: /Weekly meeting 7\.12\.2026/ });
+    expect(link).toHaveAttribute('href', 'https://meetings.example.test/meetings/12');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(link.closest('p')).toHaveTextContent('From Meeting Minutes: Weekly meeting 7.12.2026');
+    expect(screen.queryByText('Template')).not.toBeInTheDocument();
+    unmount();
+
+    // In Finnish; an address that is not http or https is never a link.
+    body = { ...task, source: { ...task.source, url: 'javascript:alert(1)' } };
+    user = { ...employee, locale: 'fi' };
+    renderWithProviders(<AppRoutes />, { path: '/checklists/7', locale: 'fi' });
+    expect(await screen.findByText(/Sovelluksesta Meeting Minutes: Weekly meeting 7\.12\.2026/)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Weekly meeting/ })).not.toBeInTheDocument();
   });
 
   it('offers exports in the chosen language', async () => {

@@ -186,6 +186,8 @@ export const en = {
   'run.templateChanged': 'The template has changed since this checklist was created (now version {version}). This checklist keeps its original items.',
   'run.scheduled': 'Created by a schedule for {date}',
   'run.createdBy': 'Started by {name}',
+  'run.source': 'From {app}',
+  'run.sourceNewTab': '(opens in a new tab)',
 
   'history.title': 'History',
   'history.subtitle': 'Completed checklists and who did what.',

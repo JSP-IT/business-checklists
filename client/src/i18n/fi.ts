@@ -188,6 +188,8 @@ export const fi: Record<MessageKey, string> = {
   'run.templateChanged': 'Pohjaa on muutettu tämän listan luomisen jälkeen (nyt versio {version}). Tämä lista säilyttää alkuperäiset tehtävänsä.',
   'run.scheduled': 'Luotu aikataulusta päivälle {date}',
   'run.createdBy': 'Aloittaja {name}',
+  'run.source': 'Sovelluksesta {app}',
+  'run.sourceNewTab': '(avautuu uuteen välilehteen)',
 
   'history.title': 'Historia',
   'history.subtitle': 'Valmistuneet tarkistuslistat ja kuka teki mitäkin.',

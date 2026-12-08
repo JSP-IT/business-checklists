@@ -60,6 +60,7 @@ export function checklistToPdf(c: ChecklistDetail, lang: Lang, organizationName:
     ]);
   }
   if (c.templateVersion) facts.push([L.template, `${L.version} ${c.templateVersion}`]);
+  if (c.source) facts.push([L.source, safe(c.source.title ? `${c.source.appName}: ${c.source.title}` : c.source.appName)]);
   const factsTop = doc.y;
   const rowH = 18;
   doc.rect(MARGIN, factsTop, width, facts.length * rowH + 10).fill(COLORS.band);

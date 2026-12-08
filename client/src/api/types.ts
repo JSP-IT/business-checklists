@@ -162,11 +162,20 @@ export interface Comment {
   createdAt: string;
 }
 
+/** Where a checklist came from when another app of JSP-IT Business Suite sent it as a task. */
+export interface ChecklistSource {
+  app: string;
+  appName: string;
+  title: string;
+  url: string | null;
+}
+
 export interface ChecklistDetail extends ChecklistSummary {
   description: string;
   completionNote: string;
   createdByName: string | null;
   templateCurrentVersion: number | null;
+  source: ChecklistSource | null;
   items: ChecklistItem[];
   comments: Comment[];
   permissions: { canWork: boolean; canManage: boolean; canDelete: boolean };

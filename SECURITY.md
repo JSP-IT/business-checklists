@@ -27,8 +27,10 @@ unbounded number of checklists).
 
 - **Authentication:** every API endpoint except health, sign-in and first-run setup requires a session.
   Passwords are hashed with scrypt and a per-password salt. Failed sign-ins are rate-limited per IP and per
-  account. The JSP-IT Business Suite endpoints (summary, feed, agenda and demo data) accept only a bearer access token
-  of the configured provider, and only administrators may add or remove demo data. Demo users cannot sign in.
+  account. The JSP-IT Business Suite endpoints (summary, feed, agenda, demo data and tasks) accept only a bearer
+  access token of the configured provider, and only administrators may add or remove demo data. Demo users cannot
+  sign in, and tasks from other apps are never assigned to them. A task is assigned with the sender's own role, as
+  in the app: an employee's task always goes to the employee.
 - **Single sign-on (optional):** the authorization code flow with PKCE, `state` and `nonce`. The pending state is
   kept on the server and bound to the browser with a short-lived (10 minutes) `HttpOnly`, `SameSite=Lax` cookie;
   each state works once. ID tokens and access tokens are checked for their signature against the provider's key
@@ -46,7 +48,9 @@ unbounded number of checklists).
   carry either.
 - **Input validation:** all request bodies, query strings and route parameters are validated with Zod (types,
   lengths, real calendar dates, ids, no control characters). Schedule intervals are bounded and generation
-  catches up at most 7 days. SQL uses bound parameters only.
+  catches up at most 7 days. SQL uses bound parameters only. Tasks from other suite apps are validated the same
+  way; their source address must be an absolute `http` or `https` address, and the web client links only such
+  addresses (in a new tab, with `noopener noreferrer`).
 - **Output:** React escapes all text. CSV exports prefix values that a spreadsheet would run as a formula (starting
   with `=`, `+`, `-`, `@`, tab or carriage return) with an apostrophe. A strict Content-Security-Policy forbids
   inline scripts and styles, framing and third-party resources.

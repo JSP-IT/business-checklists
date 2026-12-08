@@ -14,7 +14,7 @@ Everything runs on your own server with a single SQLite file. No external AI ser
 
 ![Today view with counts, the employee's own checklists, shared and overdue checklists](docs/screenshots/dashboard.png)
 
-> **Status: v0.4.0.** Adds the person's agenda of checklists for the [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) calendars and removable demo data for the suite. Version 0.3.0 added the suite dashboard's feed and 0.2.0 single sign-on (OpenID Connect). See the [changelog](CHANGELOG.md).
+> **Status: v0.5.0.** Takes tasks from the other apps of [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) (formerly JSP Business Suite), such as the action items of Meeting Minutes, as one-off checklists that show where they came from. Version 0.4.0 added the agenda for the suite's calendars and removable demo data, 0.3.0 the suite dashboard's feed and 0.2.0 single sign-on (OpenID Connect). See the [changelog](CHANGELOG.md).
 
 ## Contents
 
@@ -64,7 +64,7 @@ Everything runs on your own server with a single SQLite file. No external AI ser
 - **Security**: sign-in with scrypt-hashed passwords, three roles, CSRF protection, strict Content-Security-Policy,
   input validation on every endpoint. See [Security](#security).
 - **Single sign-on**: optional sign-in through an OpenID Connect provider such as Keycloak, and a summary, the
-  day's checklists, an agenda and removable demo data for
+  day's checklists, an agenda, removable demo data and tasks from the other apps for
   [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite). See
   [Single sign-on and JSP-IT Business Suite](#single-sign-on-and-jsp-it-business-suite).
 
@@ -99,7 +99,7 @@ Open <http://localhost:3000>. On the first visit the app asks you to create the 
 The database lives in the `business-checklists-data` volume.
 
 Ready-made images for `linux/amd64` and `linux/arm64` are published with each release as
-`ghcr.io/jsp-it/business-checklists:<version>` (for example `0.4.0`, or `0.4` for the latest 0.4 release).
+`ghcr.io/jsp-it/business-checklists:<version>` (for example `0.5.0`, or `0.5` for the latest 0.5 release).
 
 To try it with sample data instead, load it before creating any account (`--lang fi` loads the Finnish
 version):
@@ -123,7 +123,7 @@ Download `business-checklists-vX.Y.Z.tar.gz` from [Releases](https://github.com/
 check it against `SHA256SUMS`, then:
 
 ```bash
-tar xzf business-checklists-v0.4.0.tar.gz && cd business-checklists-v0.4.0
+tar xzf business-checklists-v0.5.0.tar.gz && cd business-checklists-v0.5.0
 npm ci --omit=dev --workspace=server
 cd server && NODE_ENV=production COOKIE_SECURE=false node dist/index.js
 ```
@@ -250,7 +250,7 @@ All settings are environment variables; see [.env.example](.env.example).
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | – | Create the first administrator on start-up (only when there are no users) |
 | `TZ` | system | Time zone that decides what "today" is for schedules and overdue checklists |
 | `LOG_LEVEL` | `info` | `fatal`, `error`, `warn`, `info`, `debug` |
-| `PUBLIC_URL` | – | The app's public address, for example `https://checklists.example.com`. Required with `OIDC_ISSUER`: the sign-in redirect addresses and the suite summary, feed and agenda links are built from it. |
+| `PUBLIC_URL` | – | The app's public address, for example `https://checklists.example.com`. Required with `OIDC_ISSUER`: the sign-in redirect addresses and the suite summary, feed, agenda and task links are built from it. |
 | `OIDC_ISSUER` | – | Single sign-on provider, for example `https://auth.example.com/realms/jsp-suite`. Turns single sign-on on; needs `PUBLIC_URL`. See [Single sign-on](#single-sign-on-and-jsp-it-business-suite). |
 | `OIDC_CLIENT_ID` | `business-checklists` | The app's client id at the provider. |
 | `OIDC_CLIENT_SECRET` | – | The client secret (or `OIDC_CLIENT_SECRET_FILE`, a file that holds it). |
@@ -283,8 +283,8 @@ someone else are not visible to employees at all.
 The app can sign people in through an OpenID Connect provider such as Keycloak, Microsoft Entra ID or any other
 standard provider. In [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) this is set up for you:
 one sign-in for all the suite's apps, the suite dashboard shows the app's numbers and the person's checklists for
-the day, the suite's calendars show their checklist deadlines, and an administrator can fill the app with demo data
-and remove it again.
+the day, the suite's calendars show their checklist deadlines, other apps such as Meeting Minutes send tasks here
+as checklists, and an administrator can fill the app with demo data and remove it again.
 
 Register the app at the provider as a confidential client with:
 
@@ -332,9 +332,22 @@ Then set `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `PUBLIC_URL` 
   webhooks, and its only background job, which creates the checklists of schedules, marks the checklists of demo
   schedules as demo data too, so they are removed with it. The suite summary, feed and agenda show demo data like
   real data.
+- **Suite tasks.** Other apps of the suite send tasks here, for example Meeting Minutes the action items of a
+  meeting. `GET /api/suite/tasks/targets` offers one target, a new one-off checklist, and `POST /api/suite/tasks`
+  creates it: a checklist that comes from no template or schedule, with the task's title as its title and its one
+  required item, the task's detail as its description and the task's due date (today if it has none). Any role may
+  send tasks, as any role can start checklists. The responsible person is matched by email address to an active
+  user (never to a demo user): managers and administrators can give the checklist to anyone, or share it with the
+  team when no one is named; employees start checklists only for themselves, as in the app. When the named person is
+  not found or may not be assigned, the checklist goes to the person who sent it, and the answer says so. The
+  checklist shows where it came from, for example "From Meeting Minutes: Weekly meeting 7.12.2026" with a link
+  ("Sovelluksesta Meeting Minutes: ..." in Finnish), also on its PDF. The same `Idempotency-Key` from the same person
+  returns the checklist created earlier instead of a second one; deleting the checklist frees the key. Otherwise the
+  checklist is like any other: in the lists, the Today view, history, and the suite summary, feed and agenda. The
+  app sends no notifications. These endpoints are authenticated like the summary.
 
 See the suite's [integration contract](https://github.com/JSP-IT/jsp-business-suite/blob/main/docs/integration.md)
-and the [API reference](docs/api.md#jsp-it-business-suite-agenda).
+and the [API reference](docs/api.md#jsp-it-business-suite-tasks).
 
 ## Architecture
 
@@ -392,8 +405,8 @@ computed from its due date and the server's current date, not stored.
 ## Security
 
 - Single sign-on uses the authorization code flow with PKCE, `state` and `nonce`; ID tokens are checked for their
-  signature, issuer, audience, expiry and nonce. The suite endpoints (summary, feed, agenda and demo data) accept
-  only signed access tokens for the app's client; they use no cookie, so they need no CSRF header. Users created by single sign-on have no usable password.
+  signature, issuer, audience, expiry and nonce. The suite endpoints (summary, feed, agenda, demo data and tasks)
+  accept only signed access tokens for the app's client; they use no cookie, so they need no CSRF header. Users created by single sign-on have no usable password.
 - Passwords are hashed with scrypt (N=2¹⁷, r=8, p=1) and a random salt; minimum length 10 characters.
 - Sessions use a random 256-bit token in an `HttpOnly`, `SameSite=Strict` cookie (`Secure` in production). Only
   the token's SHA-256 hash is stored. Sessions expire after inactivity and after a maximum age, and end when a
@@ -439,10 +452,10 @@ npm run licenses   # production dependency license check
   validation and exports, and integration tests that drive the HTTP API end to end: templates and versions,
   schedules and idempotent generation, catch-up after downtime, completing checklists with required items,
   employee visibility, roles, history filters, PDF and CSV exports, sessions and CSRF, and single sign-on and the
-  suite summary, feed, agenda and demo data against a fake OpenID Connect provider that runs inside the tests (no
-  network access).
+  suite summary, feed, agenda, demo data and tasks against a fake OpenID Connect provider that runs inside the tests
+  (no network access).
 - Client tests (`client/test`): translations, accessible components, schedule descriptions and page behaviour
-  with a mocked API.
+  with a mocked API, including where a checklist sent by another suite app came from.
 - Screenshots: `npm run seed && npm start`, then `node scripts/screenshots.mjs http://localhost:3000` (uses an
   installed Edge or Chrome through `playwright-core`).
 

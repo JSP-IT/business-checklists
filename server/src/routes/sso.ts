@@ -1,5 +1,5 @@
-// Single sign-on and the JSP-IT Business Suite summary, feed, agenda and demo data endpoints (integration contract
-// version 1).
+// Single sign-on and the JSP-IT Business Suite summary, feed, agenda, demo data and task endpoints (integration
+// contract version 1).
 import { timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { AppContext } from '../http.ts';
@@ -13,7 +13,8 @@ import { serverTimeZone } from '../services/dates.ts';
 import { addDemo, demoStatus, removeDemo } from '../services/suite-demo.ts';
 import { suiteAgendaItems, suiteFeedItems } from '../services/suite-feed.ts';
 import { APP_ID, APP_NAME, suiteSummaryItems } from '../services/suite-summary.ts';
-import { suiteAgendaQuery, suiteDemoQuery, suiteFeedQuery } from '../validation.ts';
+import { createSuiteTask, NEW_TARGET, suiteTaskTargets } from '../services/suite-tasks.ts';
+import { idempotencyKey, suiteAgendaQuery, suiteDemoQuery, suiteFeedQuery, suiteTaskBody } from '../validation.ts';
 
 /**
  * Holds the state of a pending sign-in in the browser. The provider's callback is a cross-site navigation, so this
@@ -211,5 +212,30 @@ export async function registerSsoRoutes(app: FastifyInstance, ctx: AppContext): 
     const person = await demoAdmin(req, reply);
     if (!person) return reply;
     return demoAnswer(removeDemo(ctx.db));
+  });
+
+  /**
+   * Where other apps of the suite can send a task: a new one-off checklist. Every role can start checklists in the
+   * app, so everyone with a role gets it.
+   */
+  app.get('/api/suite/tasks/targets', async (req, reply) => {
+    const person = await suitePerson(req, reply);
+    if (!person) return reply;
+    return { contract: 1, app: APP_ID, name: APP_NAME, targets: suiteTaskTargets(person.lang) };
+  });
+
+  /**
+   * Creates a task from another app of the suite as a one-off checklist with one item, assigned like the app's own
+   * "Start a checklist". The same Idempotency-Key from the same person returns the checklist created earlier (200).
+   */
+  app.post('/api/suite/tasks', async (req, reply) => {
+    const person = await suitePerson(req, reply);
+    if (!person) return reply;
+    const header = req.headers['idempotency-key'];
+    const key = parse(idempotencyKey, Array.isArray(header) ? header.join(',') : header) ?? null;
+    const body = parse(suiteTaskBody, req.body);
+    if (body.target !== NEW_TARGET) throw new HttpError(404, 'Unknown target', 'unknown_target');
+    const { status, task } = createSuiteTask(ctx, person.user, body, key);
+    return reply.status(status).send({ contract: 1, app: APP_ID, task });
   });
 }
