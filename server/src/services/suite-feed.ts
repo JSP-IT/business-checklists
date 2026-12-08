@@ -54,10 +54,10 @@ const labels: Record<Lang, Record<LabelKey, string>> = {
     due: 'Tarkistuslista erääntyy: {title}',
     completed: 'Tarkistuslista valmis: {title}',
     mine: 'Oma tarkistuslista',
-    shared: 'Tiimin yhteinen',
+    shared: 'Yhteinen tarkistuslista',
     progress: '{done}/{total} kohtaa tehty',
     recurring: 'toistuva, {total} kohtaa',
-    completedBy: 'Kuittaaja: {name}',
+    completedBy: 'Kuittasi {name}',
   },
 };
 

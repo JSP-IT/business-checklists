@@ -16,7 +16,7 @@ Everything runs on your own server with a single SQLite file. No external AI ser
 
 ![Today view with counts, the employee's own checklists, shared and overdue checklists](docs/screenshots/dashboard.png)
 
-> **Status: v0.5.0.** Takes tasks from the other apps of [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) (formerly JSP Business Suite), such as the action items of Meeting Minutes, as one-off checklists that show where they came from. Version 0.4.0 added the agenda for the suite's calendars and removable demo data, 0.3.0 the suite dashboard's feed and 0.2.0 single sign-on (OpenID Connect). See the [changelog](CHANGELOG.md).
+> **Status: v0.5.1.** Takes tasks from the other apps of [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) (formerly JSP Business Suite), such as the action items of Meeting Minutes, as one-off checklists that show where they came from. Version 0.4.0 added the agenda for the suite's calendars and removable demo data, 0.3.0 the suite dashboard's feed and 0.2.0 single sign-on (OpenID Connect). See the [changelog](CHANGELOG.md).
 
 ## Contents
 
@@ -101,7 +101,7 @@ Open <http://localhost:3000>. On the first visit the app asks you to create the 
 The database lives in the `business-checklists-data` volume.
 
 Ready-made images for `linux/amd64` and `linux/arm64` are published with each release as
-`ghcr.io/jsp-it/business-checklists:<version>` (for example `0.5.0`, or `0.5` for the latest 0.5 release).
+`ghcr.io/jsp-it/business-checklists:<version>` (for example `0.5.1`, or `0.5` for the latest 0.5 release).
 
 To try it with sample data instead, load it before creating any account (`--lang fi` loads the Finnish
 version):
@@ -125,7 +125,7 @@ Download `business-checklists-vX.Y.Z.tar.gz` from [Releases](https://github.com/
 check it against `SHA256SUMS`, then:
 
 ```bash
-tar xzf business-checklists-v0.5.0.tar.gz && cd business-checklists-v0.5.0
+tar xzf business-checklists-v0.5.1.tar.gz && cd business-checklists-v0.5.1
 npm ci --omit=dev --workspace=server
 cd server && NODE_ENV=production COOKIE_SECURE=false node dist/index.js
 ```
