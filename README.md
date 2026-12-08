@@ -4,6 +4,8 @@
 [![Release](https://img.shields.io/github/v/release/JSP-IT/business-checklists)](https://github.com/JSP-IT/business-checklists/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
+> **Part of [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite)**: nine JSP-IT business apps as one self-hosted suite, with single sign-on, a shared dashboard and one Docker Compose setup. Business Checklists also works on its own, as described below.
+
 A self-hosted application for **recurring business routines**: opening and closing procedures, weekly cleaning,
 monthly reporting, quarterly safety checks and annual inspections. Write a routine once as a **template**, give it
 a **schedule**, and the app creates a checklist on every due date, assigns it to the right person, shows what is
