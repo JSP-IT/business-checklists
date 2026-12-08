@@ -278,6 +278,124 @@ Response `201` (`200` for a repeated key):
 `assignment` tells which: `assignee` (the person named), `caller` (the person behind the token) or `unassigned`. For
 a repeated key the answer describes the checklist as it is now, with its current title and responsible person.
 
+## JSP-IT Business Suite export and import
+
+The suite moves an organization's data from one installation to another (for example from a hosted suite to its own
+server) with these endpoints: its dashboard gathers every app's export into one package and later feeds it to the
+apps of an empty installation. They are authenticated like the summary, with the same errors (`401`, `403` for no
+role or a deactivated user, `404` without single sign-on), need the `admin` role (`403` otherwise) and no CSRF
+header.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/api/suite/export` | The whole export document, `application/json`. |
+| GET | `/api/suite/import` | Whether the app can take an import. |
+| POST | `/api/suite/import` | Loads an export document into the empty app. Body up to 64 MB; the token is checked before the body is read. |
+
+### Export document
+
+```json
+{
+  "contract": 1,
+  "app": "business-checklists",
+  "format": "business-checklists-suite-export",
+  "formatVersion": 1,
+  "appVersion": "0.6.0",
+  "exportedAt": "2026-12-08T10:15:00.000Z",
+  "users": [
+    { "ref": "u1", "email": "maija@example.com", "name": "Maija Virtanen", "active": true, "prefs": { "locale": "fi" } }
+  ],
+  "data": {
+    "settings": { "organizationName": "Example Ltd" },
+    "categories": [], "templates": [], "templateVersions": [], "templateItems": [],
+    "schedules": [], "checklists": [], "checklistItems": [], "comments": []
+  },
+  "counts": { "categories": 5, "templates": 9, "schedules": 8, "checklists": 240, "comments": 31 }
+}
+```
+
+- `users` lists every user of the app except demo users, sorted by email address (in lower case, the identity
+  across installations); `ref` (`u1`, `u2`, ...) follows that order. `active` is `false` for a deactivated user and
+  `prefs` holds the user's language. Roles, passwords, sessions and single sign-on subjects are never exported: the
+  role comes from single sign-on.
+- `data` has the company name and one array per table, each sorted by `id`, with the records' own ids. Fields are
+  the table's columns in camelCase; a user is given by `ref` (or `null`), the names kept with the history
+  (`completedByName`, `doneByName`, `authorName`) stay as they are:
+
+| Array | Fields |
+|---|---|
+| `categories` | `id`, `name`, `color`, `createdAt` |
+| `templates` | `id`, `categoryId`, `currentVersion`, `archivedAt`, `createdBy`, `createdAt`, `updatedAt` |
+| `templateVersions` | `id`, `templateId`, `version`, `title`, `description`, `createdBy`, `createdAt` |
+| `templateItems` | `id`, `versionId`, `position`, `title`, `instructions`, `required` |
+| `schedules` | `id`, `templateId`, `frequency`, `interval`, `weekdays` (1 = Monday), `monthDay`, `month`, `startDate`, `endDate`, `dueOffsetDays`, `assignee`, `active`, `lastGeneratedOn`, `createdAt`, `updatedAt` |
+| `checklists` | `id`, `templateId`, `templateVersion`, `scheduleId`, `occurrenceDate`, `title`, `description`, `categoryId`, `assignee`, `dueDate`, `status`, `completionNote`, `completedAt`, `completedBy`, `completedByName`, `createdBy`, `createdAt`, `updatedAt`, `sourceApp`, `sourceTitle`, `sourceUrl`, `suiteKey` (a task's `Idempotency-Key`) |
+| `checklistItems` | `id`, `checklistId`, `position`, `title`, `instructions`, `required`, `done`, `doneAt`, `doneBy`, `doneByName`, `note` |
+| `comments` | `id`, `checklistId`, `user`, `authorName`, `body`, `createdAt` |
+
+- Demo data is never exported. Real records are exported as `DELETE /api/suite/demo` would leave them: a reference
+  to a demo record is `null` (a checklist of a demo template or user), and what removing the demo would delete with
+  it (a comment on a demo checklist) is left out. A company name the demo filled in is `""`.
+- `schedules[].lastGeneratedOn` comes along, so the new installation does not create the same checklists again.
+- The same database gives the same document apart from `exportedAt`. `counts` are the numbers of exported records
+  of the main kinds.
+
+### Import status
+
+```json
+{
+  "contract": 1,
+  "app": "business-checklists",
+  "empty": true,
+  "blocking": {},
+  "demo": false,
+  "accepts": [{ "format": "business-checklists-suite-export", "formatVersions": [1] }],
+  "importedFrom": null
+}
+```
+
+`empty` is `true` when the app has no categories, templates, schedules, checklists or comments of its own; users,
+the company name and demo data do not count. `blocking` gives the counts of the own records that make it non-empty.
+`demo` tells whether demo data is there, and `importedFrom` is the `exportId` of the last successful import.
+
+### Import
+
+```json
+{
+  "contract": 1,
+  "exportId": "5b0c7c9e-2f4e-4a51-9d1c-7f0b8c4a2e11",
+  "document": { "...": "the export document" },
+  "urlRewrites": [{ "from": "https://meetings.old.example", "to": "https://meetings.new.example" }]
+}
+```
+
+- The whole document is checked before anything is written, and the import is one transaction: on any error
+  nothing changes.
+- `400 { "error": "unsupported_format" }`: `format` is not `business-checklists-suite-export` or `formatVersion`
+  is newer than the app knows. `400 { "error": "invalid_document", "detail": "..." }`: wrong types, values the app
+  would refuse, duplicate ids, references to records or users that are not in the document, or an invalid
+  `exportId` or `urlRewrites`. `409 { "error": "not_empty", "blocking": { ... } }`: the app has records of its own.
+- Demo data does not block: the import removes it first, as `DELETE /api/suite/demo` does.
+- Users are matched by email address without regard to case (for example the administrator who runs the import).
+  Others are created with the exported name, language and active state, the `employee` role, no password and no
+  single sign-on subject; their first single sign-on links them by their verified email address and gives them their
+  role.
+- Records keep their ids; new records get ids after them. The company name is replaced by the imported one.
+- `urlRewrites` change the start of a checklist's source address (`sourceUrl`): a leading `from` is replaced with
+  `to`, the longest `from` first. Other text is left alone.
+- The import sends nothing: the app has no email, reminders or webhooks.
+
+Response `200`:
+
+```json
+{
+  "contract": 1,
+  "app": "business-checklists",
+  "imported": { "categories": 5, "templates": 9, "schedules": 8, "checklists": 240, "comments": 31 },
+  "users": { "matched": 1, "created": 6 }
+}
+```
+
 ## Today view
 
 | Method | Path | Role | Description |
