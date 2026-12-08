@@ -1638,6 +1638,15 @@ fieldset:disabled textarea {
   margin: 0;
   color: var(--muted);
 }
+.run-header__source {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
 .run-header__facts {
   display: flex;
   flex-wrap: wrap;

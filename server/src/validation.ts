@@ -29,10 +29,10 @@ export const isoDate = z
 /** An IANA time zone the runtime knows, e.g. Europe/Helsinki. */
 export const timeZone = z.string().max(64).refine(isTimeZone, 'Unknown time zone');
 
-/** Query of the JSP Business Suite feed: the day and the time zone that defines it, both optional. */
+/** Query of the JSP-IT Business Suite feed: the day and the time zone that defines it, both optional. */
 export const suiteFeedQuery = z.object({ date: isoDate.optional(), tz: timeZone.optional() });
 
-/** Query of the JSP Business Suite agenda: the first and last day (inclusive, at most 92 days) and an optional zone. */
+/** Query of the JSP-IT Business Suite agenda: the first and last day (inclusive, at most 92 days) and an optional zone. */
 export const suiteAgendaQuery = z
   .object({ from: isoDate, to: isoDate, tz: timeZone.optional() })
   .superRefine((q, ctx) => {
@@ -40,7 +40,7 @@ export const suiteAgendaQuery = z
     else if (daysBetween(q.from, q.to) + 1 > MAX_AGENDA_DAYS) ctx.addIssue({ code: 'custom', path: ['to'], message: `At most ${MAX_AGENDA_DAYS} days` });
   });
 
-/** Query of adding the JSP Business Suite demo data: the time zone its dates follow, optional. */
+/** Query of adding the JSP-IT Business Suite demo data: the time zone its dates follow, optional. */
 export const suiteDemoQuery = z.object({ tz: timeZone.optional() });
 
 export const id = z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER);
@@ -203,3 +203,51 @@ export const noteBody = z.object({ note: text(2000).default('') });
 export const commentBody = z.object({ body: requiredText(4000) });
 
 export const exportQuery = z.object({ lang: locale.optional() });
+
+/** Ids of task targets and idempotency keys of JSP-IT Business Suite. */
+export const SUITE_TOKEN = /^[A-Za-z0-9_.:-]{1,80}$/;
+
+/** An absolute http or https address of at most `max` characters, without spaces or control characters. */
+const httpUrl = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .refine((s) => {
+      if (/[\s\u0000-\u001F\u007F]/.test(s)) return false;
+      try {
+        const u = new URL(s);
+        return (u.protocol === 'http:' || u.protocol === 'https:') && u.hostname !== '';
+      } catch {
+        return false;
+      }
+    }, 'Expected an http or https address');
+
+/**
+ * Body of POST /api/suite/tasks: a task that another app of the suite sends. Unknown fields are ignored. An empty
+ * assignee or source address counts as none.
+ */
+export const suiteTaskBody = z.object({
+  target: z.string().regex(SUITE_TOKEN, 'Invalid target'),
+  title: requiredText(160),
+  detail: text(2000).nullish().transform((s) => s ?? ''),
+  due: isoDate.nullish().transform((s) => s ?? null),
+  assignee: z
+    .union([z.literal(''), email])
+    .nullish()
+    .transform((s) => s || null),
+  source: z
+    .object({
+      app: z.string().regex(/^[a-z0-9-]{1,40}$/, 'Invalid app'),
+      title: text(200).nullish().transform((s) => s ?? ''),
+      url: z
+        .union([z.literal(''), httpUrl(500)])
+        .nullish()
+        .transform((s) => s || ''),
+    })
+    .nullish()
+    .transform((s) => s ?? null),
+});
+
+/** The optional Idempotency-Key header of POST /api/suite/tasks. */
+export const idempotencyKey = z.string().regex(SUITE_TOKEN, 'Invalid Idempotency-Key').optional();

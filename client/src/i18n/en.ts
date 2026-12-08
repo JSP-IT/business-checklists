@@ -13,8 +13,8 @@ export const en = {
   'nav.signOut': 'Sign out',
   'nav.openMenu': 'Open menu',
   'nav.closeMenu': 'Close menu',
-  'nav.suite': 'JSP Business Suite',
-  'nav.suiteLabel': 'Back to JSP Business Suite',
+  'nav.suite': 'JSP-IT Business Suite',
+  'nav.suiteLabel': 'Back to JSP-IT Business Suite',
 
   'common.loading': 'Loading…',
   'common.error': 'Something went wrong. Please try again.',
@@ -186,6 +186,8 @@ export const en = {
   'run.templateChanged': 'The template has changed since this checklist was created (now version {version}). This checklist keeps its original items.',
   'run.scheduled': 'Created by a schedule for {date}',
   'run.createdBy': 'Started by {name}',
+  'run.source': 'From {app}',
+  'run.sourceNewTab': '(opens in a new tab)',
 
   'history.title': 'History',
   'history.subtitle': 'Completed checklists and who did what.',

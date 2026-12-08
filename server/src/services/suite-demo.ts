@@ -1,4 +1,4 @@
-// Demo data for JSP Business Suite (GET, POST and DELETE /api/suite/demo): the checklists of a small Finnish café
+// Demo data for JSP-IT Business Suite (GET, POST and DELETE /api/suite/demo): the checklists of a small Finnish café
 // company, added for an administrator who wants to try the app and removed again without touching real data.
 //
 // Every row the demo creates has demo = 1 (migration 003). Checklists that a demo schedule creates later inherit the

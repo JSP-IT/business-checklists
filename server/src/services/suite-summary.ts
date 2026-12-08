@@ -1,4 +1,4 @@
-// The numbers this app shows on the JSP Business Suite dashboard (integration contract version 1).
+// The numbers this app shows on the JSP-IT Business Suite dashboard (integration contract version 1).
 import type { SessionUser } from '../auth/sessions.ts';
 import type { Lang } from '../export/labels.ts';
 import type { AppContext } from '../http.ts';

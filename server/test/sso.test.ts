@@ -31,7 +31,7 @@ function ssoConfig(localLogin = true, extra: Record<string, string> = {}): Parti
     NODE_ENV: 'test',
     OIDC_ISSUER: provider.issuer,
     OIDC_CLIENT_SECRET: 'test-secret',
-    OIDC_PROVIDER_NAME: 'JSP Business Suite',
+    OIDC_PROVIDER_NAME: 'JSP-IT Business Suite',
     PUBLIC_URL,
     SUITE_URL: 'https://suite.example.test',
     AUTH_LOCAL_LOGIN: String(localLogin),
@@ -177,7 +177,7 @@ describe('single sign-on', () => {
     // The web client's next request is same-site and carries the session cookie.
     const status = (await client.get('/api/auth/status')).json();
     expect(status).toMatchObject({ user: { email: 'new.person@example.com', name: 'Test sub-new', role: 'manager' }, localLogin: true, canChangePassword: false });
-    expect(status.sso).toEqual({ providerName: 'JSP Business Suite' });
+    expect(status.sso).toEqual({ providerName: 'JSP-IT Business Suite' });
     expect(status.suiteUrl).toBe('https://suite.example.test');
     expect(userRow(t, 'new.person@example.com')).toMatchObject({ oidc_subject: 'sub-new', role: 'manager' });
     // A user created by single sign-on cannot sign in with a password.
@@ -1068,6 +1068,267 @@ describe('suite demo data', () => {
     expect((await anon.post('/api/auth/login', { email: maija.email, password: 'anything at all' })).statusCode).toBe(401);
     expect((await admin.patch(`/api/users/${maija.id}`, { password: 'a long enough password' })).statusCode).toBe(200);
     expect((await anon.post('/api/auth/login', { email: maija.email, password: 'a long enough password' })).statusCode).toBe(401);
+  });
+});
+
+describe('suite tasks', () => {
+  const targets = (t: TestApp, token?: string, lang?: string) =>
+    t.app.inject({
+      method: 'GET',
+      url: '/api/suite/tasks/targets',
+      headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(lang ? { 'accept-language': lang } : {}) },
+    });
+  const send = (t: TestApp, token: string | undefined, body: unknown, key?: string) =>
+    t.app.inject({
+      method: 'POST',
+      url: '/api/suite/tasks',
+      headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(key !== undefined ? { 'idempotency-key': key } : {}) },
+      ...(body !== undefined ? { payload: body as object } : {}),
+    });
+  type Created = { contract: number; app: string; task: { id: string; title: string; url: string; assignee: string | null; assignment: string } };
+  const TASK = {
+    target: 'new',
+    title: 'Order the year-end inventory list',
+    detail: 'Agreed in the weekly meeting.\nAsk the supplier for the form.',
+    due: '2026-06-15',
+    assignee: null,
+    source: { app: 'meeting-minutes', title: 'Weekly meeting 7.6.2026', url: 'https://meetings.example.test/meetings/12' },
+  };
+  const tokenOf = (sub: string, email: string, role: string) => provider.sign(person(sub, email, CLIENT_ID, role));
+  const adminToken = () => tokenOf('sub-admin', ADMIN.email, 'admin');
+  const checklistId = (c: Created) => Number(c.task.id.replace('checklist-', ''));
+  const count = (t: TestApp) => (t.db.prepare('SELECT COUNT(*) AS n FROM checklists').get() as { n: number }).n;
+
+  it('answers 404 without single sign-on', async () => {
+    const plain = await makeApp();
+    expect((await targets(plain, 'x')).statusCode).toBe(404);
+    expect((await send(plain, 'x', TASK)).statusCode).toBe(404);
+  });
+
+  it('checks the bearer token and gives every role the new one-off checklist as the target', async () => {
+    const t = await makeApp(new Date(`${TODAY}T09:00:00`), ssoConfig(true));
+    const admin = await setupAdmin(t.app);
+    const other = await userClient(t.app, admin, 'employee', 'other@example.com');
+    for (const res of [await targets(t), await send(t, undefined, TASK)]) {
+      expect(res.statusCode).toBe(401);
+      expect(res.headers['www-authenticate']).toMatch(/^Bearer/);
+      expect(res.headers['cache-control']).toBe('no-store');
+    }
+    expect((await targets(t, 'not.a.token')).statusCode).toBe(401);
+    expect((await send(t, await provider.signWithUnknownKey(person('sub-admin', ADMIN.email, CLIENT_ID, 'admin')), TASK)).statusCode).toBe(401);
+    // No role in the app, or deactivated in it: 403 and nothing is created.
+    const noRole = await provider.sign(person('sub-x', 'x@example.com', CLIENT_ID));
+    expect((await targets(t, noRole)).statusCode).toBe(403);
+    expect((await send(t, noRole, TASK)).statusCode).toBe(403);
+    await admin.patch(`/api/users/${other.userId}`, { disabled: true });
+    expect((await send(t, await tokenOf('sub-o', 'other@example.com', 'employee'), TASK)).statusCode).toBe(403);
+    expect(count(t)).toBe(0);
+
+    for (const role of ROLES) {
+      const res = await targets(t, await tokenOf(`sub-${role}`, `${role}@example.com`, role), 'en');
+      expect(res.statusCode, role).toBe(200);
+      expect(res.headers['cache-control']).toBe('no-store');
+      expect(res.json(), role).toEqual({
+        contract: 1,
+        app: 'business-checklists',
+        name: 'Business Checklists',
+        targets: [{ id: 'new', title: 'New one-off checklist', detail: 'A checklist with the task as its only item' }],
+      });
+    }
+    const fi = (await targets(t, await adminToken(), 'fi-FI,fi;q=0.9')).json() as { targets: { id: string; title: string; detail: string }[] };
+    expect(fi.targets).toEqual([{ id: 'new', title: 'Uusi kertaluonteinen tarkistuslista', detail: 'Tarkistuslista, jonka ainoa kohta on tehtävä' }]);
+    for (const target of fi.targets) expect(target.id).toMatch(/^[A-Za-z0-9_.:-]{1,80}$/);
+  });
+
+  it('validates the task and answers 404 for an unknown target', async () => {
+    const t = await makeApp(new Date(`${TODAY}T09:00:00`), ssoConfig(true));
+    await setupAdmin(t.app);
+    const token = await adminToken();
+    const invalid: Record<string, unknown> = {
+      'no body': undefined,
+      'not an object': ['new'],
+      'no target': { title: 'x' },
+      'bad target': { ...TASK, target: 'new list' },
+      'long target': { ...TASK, target: 'x'.repeat(81) },
+      'no title': { target: 'new' },
+      'empty title': { ...TASK, title: '   ' },
+      'long title': { ...TASK, title: 'x'.repeat(161) },
+      'title not text': { ...TASK, title: 42 },
+      'control characters': { ...TASK, title: 'a\u0007b' },
+      'long detail': { ...TASK, detail: 'x'.repeat(2001) },
+      'bad due': { ...TASK, due: '15.6.2026' },
+      'impossible due': { ...TASK, due: '2026-02-30' },
+      'bad assignee': { ...TASK, assignee: 'not an email' },
+      'source without app': { ...TASK, source: { title: 'Weekly meeting' } },
+      'bad source app': { ...TASK, source: { app: 'Meeting Minutes' } },
+      'long source title': { ...TASK, source: { app: 'meeting-minutes', title: 'x'.repeat(201) } },
+      'script source url': { ...TASK, source: { app: 'meeting-minutes', url: 'javascript:alert(1)' } },
+      'relative source url': { ...TASK, source: { app: 'meeting-minutes', url: '/meetings/12' } },
+      'long source url': { ...TASK, source: { app: 'meeting-minutes', url: `https://meetings.example.test/${'x'.repeat(480)}` } },
+    };
+    for (const [name, body] of Object.entries(invalid)) {
+      const res = await send(t, token, body);
+      expect(res.statusCode, name).toBe(400);
+      expect(typeof res.json().message, name).toBe('string');
+    }
+    for (const key of ['has space', 'x'.repeat(81), 'ä']) expect((await send(t, token, TASK, key)).statusCode, key).toBe(400);
+    const unknown = await send(t, token, { ...TASK, target: 'checklist-1' });
+    expect(unknown.statusCode).toBe(404);
+    expect(unknown.json().error).toBe('unknown_target');
+    expect(count(t)).toBe(0);
+    // The smallest valid task; unknown fields are ignored and no CSRF header is needed.
+    const min = await send(t, token, { target: 'new', title: '  Call the landlord  ', priority: 'high', due: null, assignee: '', source: null });
+    expect(min.statusCode, min.body).toBe(201);
+    expect((min.json() as Created).task.title).toBe('Call the landlord');
+    expect(count(t)).toBe(1);
+  });
+
+  it('creates a one-off checklist with one item that shows its source and appears like any other', async () => {
+    const t = await makeApp(new Date(`${TODAY}T09:00:00`), ssoConfig(true));
+    const admin = await setupAdmin(t.app);
+    const res = await send(t, await adminToken(), { ...TASK, due: TODAY });
+    expect(res.statusCode, res.body).toBe(201);
+    expect(res.headers['cache-control']).toBe('no-store');
+    const created = res.json() as Created;
+    const id = checklistId(created);
+    expect(created).toEqual({
+      contract: 1,
+      app: 'business-checklists',
+      task: { id: `checklist-${id}`, title: TASK.title, url: `${PUBLIC_URL}/checklists/${id}`, assignee: null, assignment: 'unassigned' },
+    });
+    expect(created.task.id).toMatch(/^[A-Za-z0-9_.:-]{1,80}$/);
+
+    const c = (await admin.get(`/api/checklists/${id}`)).json();
+    expect(c).toMatchObject({
+      title: TASK.title,
+      description: TASK.detail,
+      dueDate: TODAY,
+      status: 'open',
+      assigneeId: null,
+      templateId: null,
+      templateVersion: null,
+      scheduleId: null,
+      occurrenceDate: null,
+      categoryId: null,
+      itemCount: 1,
+      createdByName: 'Test sub-admin', // the name comes from the provider
+      source: { app: 'meeting-minutes', appName: 'Meeting Minutes', title: TASK.source.title, url: TASK.source.url },
+    });
+    expect(c.items).toEqual([expect.objectContaining({ title: TASK.title, instructions: '', required: true, done: false })]);
+
+    // In the app's own lists and numbers, and in the suite's summary, feed and agenda.
+    expect((await admin.get('/api/checklists?status=today')).json().items.map((x: { id: number }) => x.id)).toEqual([id]);
+    expect((await admin.get('/api/dashboard')).json().shared.map((x: { id: number }) => x.id)).toEqual([id]);
+    const bearer = { authorization: `Bearer ${await adminToken()}` };
+    const summary = (await t.app.inject({ method: 'GET', url: '/api/suite/summary', headers: bearer })).json() as { items: { id: string; value: number }[] };
+    expect(summary.items.find((i) => i.id === 'due_today')!.value).toBe(1);
+    const feed = (await t.app.inject({ method: 'GET', url: `/api/suite/feed?date=${TODAY}`, headers: bearer })).json() as { items: { id: string; title: string }[] };
+    expect(feed.items).toEqual([expect.objectContaining({ id: `checklist:${id}:due`, title: `Checklist due: ${TASK.title}` })]);
+    const agenda = (await t.app.inject({ method: 'GET', url: `/api/suite/agenda?from=${TODAY}&to=2026-06-30`, headers: bearer })).json() as { items: { id: string }[] };
+    expect(agenda.items.map((i) => i.id)).toEqual([`checklist:${id}:due`]);
+
+    // Worked through like any checklist; the PDF export carries the source too.
+    const done = await admin.patch(`/api/checklists/${id}/items/${c.items[0].id}`, { done: true });
+    expect(done.statusCode).toBe(200);
+    expect((await admin.post(`/api/checklists/${id}/complete`, { note: '' })).json().status).toBe('completed');
+    const pdf = await admin.get(`/api/checklists/${id}/export.pdf?lang=fi`);
+    expect(pdf.statusCode).toBe(200);
+    expect(pdf.headers['content-type']).toBe('application/pdf');
+
+    // Without a due date: due today in the app's time zone. A source of an app the suite does not know keeps its id as
+    // its name; a source address is optional.
+    const other = (await send(t, await adminToken(), { ...TASK, due: undefined, source: { app: 'future-app', title: '' } })).json() as Created;
+    expect((await admin.get(`/api/checklists/${checklistId(other)}`)).json()).toMatchObject({
+      dueDate: TODAY,
+      source: { app: 'future-app', appName: 'future-app', title: '', url: null },
+    });
+    // A checklist started in the app has no source.
+    const tpl = (await admin.post('/api/templates', { title: 'Opening', items: [{ title: 'Unlock' }] })).json() as { id: number };
+    const own = (await admin.post('/api/checklists', { templateId: tpl.id, dueDate: TODAY })).json() as { id: number; source: unknown };
+    expect(own.source).toBeNull();
+  });
+
+  it('returns the same checklist for the same Idempotency-Key of the same person', async () => {
+    const t = await makeApp(new Date(`${TODAY}T09:00:00`), ssoConfig(true));
+    const admin = await setupAdmin(t.app);
+    const key = 'meeting-minutes:action:41:business-checklists';
+    const first = await send(t, await adminToken(), TASK, key);
+    expect(first.statusCode).toBe(201);
+    const again = await send(t, await adminToken(), { ...TASK, title: 'Changed in the meantime' }, key);
+    expect(again.statusCode).toBe(200);
+    expect(again.json()).toEqual(first.json());
+    expect(count(t)).toBe(1);
+
+    // Kept when the checklist is edited: the answer tells where it is now.
+    const id = checklistId(first.json() as Created);
+    const manager = await userClient(t.app, admin, 'manager', 'manager@example.com');
+    expect((await admin.patch(`/api/checklists/${id}`, { title: 'Year-end inventory list', assigneeId: manager.userId })).statusCode).toBe(200);
+    const edited = await send(t, await adminToken(), TASK, key);
+    expect(edited.statusCode).toBe(200);
+    expect((edited.json() as Created).task).toMatchObject({ id: `checklist-${id}`, title: 'Year-end inventory list', assignee: 'manager@example.com', assignment: 'assignee' });
+    expect(count(t)).toBe(1);
+
+    // Another person's key is their own; no key always creates a new checklist.
+    const theirs = await send(t, await tokenOf('sub-manager', 'manager@example.com', 'manager'), TASK, key);
+    expect(theirs.statusCode).toBe(201);
+    expect((await send(t, await adminToken(), TASK)).statusCode).toBe(201);
+    expect((await send(t, await adminToken(), TASK)).statusCode).toBe(201);
+    expect(count(t)).toBe(4);
+
+    // Deleted: the same key creates a new checklist.
+    expect((await admin.delete(`/api/checklists/${id}`)).statusCode).toBe(204);
+    const anew = await send(t, await adminToken(), TASK, key);
+    expect(anew.statusCode).toBe(201);
+    expect(checklistId(anew.json() as Created)).not.toBe(id);
+    expect((await send(t, await adminToken(), TASK, key)).statusCode).toBe(200);
+  });
+
+  it('assigns like the app does: an active user by email, otherwise the caller or the team', async () => {
+    const t = await makeApp(new Date(`${TODAY}T09:00:00`), ssoConfig(true));
+    const admin = await setupAdmin(t.app);
+    const sara = await userClient(t.app, admin, 'employee', 'sara.nieminen@example.com');
+    const left = await userClient(t.app, admin, 'employee', 'left@example.com');
+    await admin.patch(`/api/users/${left.userId}`, { disabled: true });
+    expect((await t.app.inject({ method: 'POST', url: '/api/suite/demo', headers: { authorization: `Bearer ${await adminToken()}` } })).statusCode).toBe(200);
+    const demoUser = (t.db.prepare('SELECT email FROM users WHERE demo = 1 AND disabled = 0 LIMIT 1').get() as { email: string }).email;
+    expect(demoUser.endsWith('@demo.invalid')).toBe(true);
+
+    const assigned = async (token: string, assignee: string | null) => {
+      const res = await send(t, token, { ...TASK, assignee });
+      expect(res.statusCode, res.body).toBe(201);
+      const task = (res.json() as Created).task;
+      const row = t.db.prepare('SELECT assignee_id AS assigneeId, created_by AS createdBy FROM checklists WHERE id = ?').get(checklistId(res.json() as Created)) as {
+        assigneeId: number | null;
+        createdBy: number;
+      };
+      return { assignee: task.assignee, assignment: task.assignment, assigneeId: row.assigneeId, createdBy: row.createdBy };
+    };
+
+    // A manager or administrator: anyone active, matched case-insensitively; otherwise the caller; nobody named: the team.
+    const managerToken = await tokenOf('sub-m', 'manager@example.com', 'manager');
+    expect(await assigned(managerToken, 'Sara.Nieminen@Example.COM')).toMatchObject({ assignee: 'sara.nieminen@example.com', assignment: 'assignee', assigneeId: sara.userId });
+    for (const email of ['nobody@example.com', 'left@example.com', demoUser]) {
+      expect(await assigned(managerToken, email), email).toMatchObject({ assignee: 'manager@example.com', assignment: 'caller' });
+    }
+    expect(await assigned(managerToken, null)).toMatchObject({ assignee: null, assignment: 'unassigned', assigneeId: null });
+    expect(await assigned(await adminToken(), 'sara.nieminen@example.com')).toMatchObject({ assignment: 'assignee', assigneeId: sara.userId });
+
+    // An employee starts checklists only for themselves, as in the app.
+    const saraToken = await tokenOf('sub-sara', 'sara.nieminen@example.com', 'employee');
+    expect(await assigned(saraToken, 'SARA.NIEMINEN@example.com')).toMatchObject({ assignee: 'sara.nieminen@example.com', assignment: 'assignee', assigneeId: sara.userId });
+    expect(await assigned(saraToken, 'manager@example.com')).toMatchObject({ assignee: 'sara.nieminen@example.com', assignment: 'caller', assigneeId: sara.userId });
+    const own = await assigned(saraToken, null);
+    expect(own).toMatchObject({ assignee: 'sara.nieminen@example.com', assignment: 'caller', assigneeId: sara.userId, createdBy: sara.userId });
+    // ...and sees it in the app, with the source.
+    const list = (await sara.get('/api/checklists?assignee=me')).json() as { total: number };
+    expect(list.total).toBe(5);
+
+    // None of these is demo data: removing the demo data keeps them.
+    const before = count(t);
+    const demoCount = (t.db.prepare('SELECT COUNT(*) AS n FROM checklists WHERE demo = 1').get() as { n: number }).n;
+    expect((await t.app.inject({ method: 'DELETE', url: '/api/suite/demo', headers: { authorization: `Bearer ${await adminToken()}` } })).statusCode).toBe(200);
+    expect(count(t)).toBe(before - demoCount);
+    expect((t.db.prepare("SELECT COUNT(*) AS n FROM checklists WHERE source_app = 'meeting-minutes'").get() as { n: number }).n).toBe(9);
   });
 });
 

@@ -6,6 +6,22 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-08
+
+### Added
+
+- `GET /api/suite/tasks/targets` and `POST /api/suite/tasks`: other apps of the suite, such as Meeting Minutes, send
+  tasks that become one-off checklists with one item (any role; assigned by email address to an active user as the
+  sender's role allows, otherwise to the sender or shared with the team; `Idempotency-Key` returns the same
+  checklist for a repeated request).
+- A checklist sent by another app shows where it came from ("From Meeting Minutes: ..." with a link), also on its
+  PDF export; `GET /api/checklists/:id` returns it as `source` (migration `004`).
+
+### Changed
+
+- The suite is now called JSP-IT Business Suite (formerly JSP Business Suite).
+- A checklist's description keeps its line breaks on the checklist page.
+
 ## [0.4.0] - 2026-12-08
 
 ### Added
@@ -92,7 +108,8 @@ First release.
 - SQLite storage with automatic migrations, Finnish and English sample data (`npm run seed`), Docker image and
   Compose example.
 
-[Unreleased]: https://github.com/JSP-IT/business-checklists/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/JSP-IT/business-checklists/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/JSP-IT/business-checklists/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/JSP-IT/business-checklists/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/JSP-IT/business-checklists/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/JSP-IT/business-checklists/compare/v0.2.0...v0.2.1

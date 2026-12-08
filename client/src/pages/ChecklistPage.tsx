@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { Check, ChevronDown, Download, MessageSquare, PencilLine, RotateCcw, Trash2, XCircle } from 'lucide-react';
+import { Check, ChevronDown, Download, ExternalLink, MessageSquare, PencilLine, RotateCcw, Trash2, XCircle } from 'lucide-react';
 import { api, fieldErrors } from '../api/client.ts';
-import type { ChecklistDetail, ChecklistItem, Comment, DirectoryUser, Locale } from '../api/types.ts';
+import type { ChecklistDetail, ChecklistItem, ChecklistSource, Comment, DirectoryUser, Locale } from '../api/types.ts';
 import { useI18n } from '../i18n/index.tsx';
 import { Card, CategoryChip, DueText, EmptyState, ErrorNotice, Field, Flash, Loading, Notice, Progress, StateBadge, useFlash, useLoader } from '../components/ui.tsx';
 
@@ -105,6 +105,39 @@ function ItemRow({ item, canWork, onChange }: { item: ChecklistItem; canWork: bo
         )}
       </div>
     </li>
+  );
+}
+
+/**
+ * Where a checklist came from, e.g. "From Meeting Minutes: Weekly meeting", linked to it in a new tab. The address
+ * comes from another app, so only http and https addresses become links.
+ */
+function SourceLine({ source }: { source: ChecklistSource }) {
+  const { t } = useI18n();
+  const from = t('run.source', { app: source.appName });
+  const url = source.url && /^https?:\/\//i.test(source.url) ? source.url : null;
+  const link = (text: string) =>
+    url ? (
+      <a href={url} target="_blank" rel="noopener noreferrer">
+        {text}
+        <span className="visually-hidden"> {t('run.sourceNewTab')}</span>
+      </a>
+    ) : (
+      text
+    );
+  return (
+    <p className="run-header__source">
+      <ExternalLink size={14} aria-hidden="true" />
+      <span>
+        {source.title ? (
+          <>
+            {from}: {link(source.title)}
+          </>
+        ) : (
+          link(from)
+        )}
+      </span>
+    </p>
   );
 }
 
@@ -217,7 +250,8 @@ export function ChecklistPage() {
           <StateBadge state={c.state} />
         </div>
         <h1>{c.title}</h1>
-        {c.description && <p className="run-header__description">{c.description}</p>}
+        {c.description && <p className="run-header__description preserve-lines">{c.description}</p>}
+        {c.source && <SourceLine source={c.source} />}
         <div className="run-header__facts">
           <DueText c={c} />
           <span>

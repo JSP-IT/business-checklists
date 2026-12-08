@@ -53,7 +53,7 @@ export function minDate(a: string, b: string): string {
   return a < b ? a : b;
 }
 
-// Instants in a time zone, for the JSP Business Suite feed. The rest of the app works with calendar dates in the
+// Instants in a time zone, for the JSP-IT Business Suite feed. The rest of the app works with calendar dates in the
 // server time zone (TZ); the feed's caller names the zone that defines its day.
 
 /** The server's own time zone (TZ), which decides what "today" is in the app. */

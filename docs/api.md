@@ -6,7 +6,7 @@ The web client talks to the server through this JSON API. You can use it for scr
 - **Authentication:** sign in with `POST /api/auth/login`. The server sets the `bc_session` cookie, which you send
   with every following request.
 - **CSRF:** every `POST`, `PUT`, `PATCH` and `DELETE` request must carry the header
-  `X-Requested-With: business-checklists`. Requests without it are rejected with `403`. The JSP Business Suite
+  `X-Requested-With: business-checklists`. Requests without it are rejected with `403`. The JSP-IT Business Suite
   endpoints under `/api/suite/` use a bearer token instead of the session cookie and need no such header.
 - **Dates** are `YYYY-MM-DD` in the server's local time zone. **Timestamps** are ISO 8601 in UTC.
 - **Roles:** *employee* < *manager* < *admin*. The column *Role* gives the lowest role that may call the endpoint.
@@ -51,9 +51,9 @@ These are browser navigations outside `/api`, available when `OIDC_ISSUER` is se
 | GET | `/auth/oidc/login?next=<path>` | Starts sign-in at the provider (authorization code flow with PKCE). `next` is a local path to return to. |
 | GET | `/auth/oidc/callback` | The provider returns here (`PUBLIC_URL/auth/oidc/callback`). Starts a session and redirects to `next`, or shows why sign-in failed (`400`, `403` or `503`). |
 
-## JSP Business Suite summary
+## JSP-IT Business Suite summary
 
-`GET /api/suite/summary` gives the [JSP Business Suite](https://github.com/JSP-IT/jsp-business-suite) dashboard the
+`GET /api/suite/summary` gives the [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) dashboard the
 person's numbers (integration contract version 1). It needs single sign-on (`404` otherwise) and a bearer access
 token of the provider whose audience includes the app's client; it uses no session cookie or CSRF header. The
 role comes from the token. `Accept-Language` chooses Finnish or English labels.
@@ -82,7 +82,7 @@ checklists. `overdue` and `due_today` are `neutral` when zero. Errors: `401` wit
 missing or invalid token, `403` for a person without a role in the app or a disabled user, `503` when the provider
 cannot be reached.
 
-## JSP Business Suite feed
+## JSP-IT Business Suite feed
 
 `GET /api/suite/feed` gives the suite dashboard's "Today" feed the person's checklists for a day. It is
 authenticated like the summary above, with the same errors. `date` (`YYYY-MM-DD`) and `tz` (an IANA time zone such
@@ -115,7 +115,7 @@ Accept-Language: en
   checklist list (employees: their own and shared ones; managers and admins: all), with who completed them.
 - At most 50 items, sorted by `time`. Titles are cut to 160 characters.
 
-## JSP Business Suite agenda
+## JSP-IT Business Suite agenda
 
 `GET /api/suite/agenda` gives the suite's calendars the person's checklists of a range of days. It is authenticated
 like the summary, with the same errors and the same visibility as the feed's agenda. `from` and `to` (`YYYY-MM-DD`,
@@ -149,7 +149,7 @@ Accept-Language: en
   schedule creates it, and every item has the same id as in the feed of its day.
 - At most 500 items, sorted by `time` and then `id`.
 
-## JSP Business Suite demo data
+## JSP-IT Business Suite demo data
 
 `/api/suite/demo` lets the suite fill the app with example data and remove it again. It is authenticated like the
 summary. `GET` needs any role in the app; `POST` and `DELETE` need the `admin` role (`403` otherwise). All three
@@ -183,6 +183,100 @@ answer:
   go with them.
 - Demo users have no password and no single sign-on subject, and cannot sign in: password sign-in refuses them even
   if an administrator sets a password, and single sign-on never links a person to them by email address.
+
+## JSP-IT Business Suite tasks
+
+Other apps of the suite send tasks here, for example Meeting Minutes its action items. A task becomes a new one-off
+checklist (not from a template or schedule) with one item. The endpoints are authenticated like the summary, with
+the same errors (`401`, `403` for no role or a deactivated user, `404` without single sign-on), and need no CSRF
+header. Every role can start checklists in the app, so every role may send tasks; how the checklist is assigned
+follows the role, as in the app's own *Start a checklist*.
+
+```
+GET /api/suite/tasks/targets
+Authorization: Bearer <access token>
+Accept-Language: en
+```
+
+```json
+{
+  "contract": 1,
+  "app": "business-checklists",
+  "name": "Business Checklists",
+  "targets": [
+    { "id": "new", "title": "New one-off checklist", "detail": "A checklist with the task as its only item" }
+  ]
+}
+```
+
+`new` is the only target (Finnish: "Uusi kertaluonteinen tarkistuslista"). Adding an item to an existing checklist
+is not offered, because a checklist keeps the items it was created with.
+
+```
+POST /api/suite/tasks
+Authorization: Bearer <access token>
+Content-Type: application/json
+Idempotency-Key: meeting-minutes:action:41:business-checklists
+```
+
+```json
+{
+  "target": "new",
+  "title": "Order the year-end inventory list",
+  "detail": "Agreed in the weekly meeting.",
+  "due": "2026-12-15",
+  "assignee": "sara.nieminen@example.com",
+  "source": { "app": "meeting-minutes", "title": "Weekly meeting 7.12.2026", "url": "https://meetings.example.com/meetings/12" }
+}
+```
+
+| Field | Rules | Becomes |
+|---|---|---|
+| `target` | Required, `^[A-Za-z0-9_.:-]{1,80}$`; anything but `new` gives `404 unknown_target` | |
+| `title` | Required, 1–160 characters after trimming | The checklist's title and its one (required) item |
+| `detail` | Optional, at most 2000 characters, or `null` | The checklist's description |
+| `due` | Optional `YYYY-MM-DD` or `null` | The due date; without one, today in the server's time zone |
+| `assignee` | Optional email address, `""` or `null` | The responsible person, see below |
+| `source` | Optional or `null`: `app` (required, `^[a-z0-9-]{1,40}$`), `title` (at most 200), `url` (`http`/`https`, at most 500) | Shown on the checklist |
+
+Unknown fields are ignored. An invalid body gives `400` with `error: "validation"` and the fields that failed.
+
+- **Assignment.** The `assignee` is matched case-insensitively to an active user of the app by email. Example
+  (demo) users never match, as the new checklist is not example data. A manager or administrator can give the
+  checklist to anyone matched; when no one is named, it is shared with the team (unassigned). An employee starts
+  checklists only for themselves, so their task goes to them whoever is named. When the named person is not found
+  or may not be assigned, the checklist goes to the caller (the person behind the token).
+- **Source.** The checklist shows "From Meeting Minutes: Weekly meeting 7.12.2026" ("Sovelluksesta Meeting Minutes:
+  ...") with a link to `url` that opens in a new tab, and the PDF export has a *Source* row. The app's name comes
+  from the suite's apps (`meeting-minutes` is Meeting Minutes); an unknown app is shown by its id.
+  `GET /api/checklists/:id` returns it as `source: { app, appName, title, url }`, or `null` for a checklist started
+  in the app.
+- **Idempotency.** With `Idempotency-Key` (optional, `^[A-Za-z0-9_.:-]{1,80}$`; an invalid key gives `400`), the
+  same key from the same person returns the checklist created earlier with `200` instead of creating another one.
+  The key is stored with the checklist: it stays when the checklist is edited, and once the checklist is deleted the
+  key creates a new one.
+- The checklist then is like any other: it shows in the app's lists, the Today view and history, and in the suite
+  summary, feed and agenda. The app sends no notifications.
+
+Response `201` (`200` for a repeated key):
+
+```json
+{
+  "contract": 1,
+  "app": "business-checklists",
+  "task": {
+    "id": "checklist-981",
+    "title": "Order the year-end inventory list",
+    "url": "https://checklists.example.com/checklists/981",
+    "assignee": "sara.nieminen@example.com",
+    "assignment": "assignee"
+  }
+}
+```
+
+`assignee` is the email address of the person the checklist went to, or `null` when it is shared with the team.
+`assignment` tells which: `assignee` (the person named), `caller` (the person behind the token) or `unassigned`. For
+a repeated key the answer describes the checklist as it is now, with its current title and responsible person.
 
 ## Today view
 

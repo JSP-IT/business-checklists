@@ -1,5 +1,6 @@
 import { transaction, type Db } from '../db/database.ts';
 import { addDays, maxDate } from './dates.ts';
+import { suiteAppName } from './suite-apps.ts';
 import { maskToWeekdays, nextOccurrences, occurrencesBetween, weekdaysToMask, type Frequency, type RecurrenceRule } from './recurrence.ts';
 
 export type Role = 'admin' | 'manager' | 'employee';
@@ -477,7 +478,7 @@ export class ScheduleService {
 
   /**
    * The checklists that the active schedules will create after today and that are due from `from` to `to` (dates,
-   * inclusive), for the JSP Business Suite agenda: those of the user and the shared ones. A schedule whose responsible
+   * inclusive), for the JSP-IT Business Suite agenda: those of the user and the shared ones. A schedule whose responsible
    * person was deactivated creates shared checklists, so those count as shared.
    */
   projected(userId: number, from: string, to: string): ProjectedChecklist[] {
@@ -592,11 +593,23 @@ export interface Comment {
   createdAt: string;
 }
 
+/** Where a checklist came from when another app of JSP-IT Business Suite sent it as a task. */
+export interface ChecklistSource {
+  /** The other app's id, e.g. meeting-minutes, and its display name. */
+  app: string;
+  appName: string;
+  /** What in the other app it came from, e.g. the meeting; may be empty. */
+  title: string;
+  /** An http or https address of it, or null. */
+  url: string | null;
+}
+
 export interface ChecklistDetail extends ChecklistSummary {
   description: string;
   completionNote: string;
   createdByName: string | null;
   templateCurrentVersion: number | null;
+  source: ChecklistSource | null;
   items: ChecklistItem[];
   comments: Comment[];
   permissions: { canWork: boolean; canManage: boolean; canDelete: boolean };
@@ -714,12 +727,21 @@ export class ChecklistService {
     return this.list(actor, { ...f, page: 1, pageSize: max }).items.map((c) => c.id);
   }
 
-  private row(id: number): Omit<ChecklistSummary, 'state'> & { description: string; completionNote: string; createdByName: string | null; templateCurrentVersion: number | null } {
+  private row(id: number): Omit<ChecklistSummary, 'state'> & {
+    description: string;
+    completionNote: string;
+    createdByName: string | null;
+    templateCurrentVersion: number | null;
+    sourceApp: string;
+    sourceTitle: string;
+    sourceUrl: string;
+  } {
     const row = this.db
       .prepare(
         `${SUMMARY_SQL.replace(
           'FROM checklists k',
-          `, k.description, k.completion_note AS completionNote, cb.name AS createdByName, t.current_version AS templateCurrentVersion
+          `, k.description, k.completion_note AS completionNote, cb.name AS createdByName, t.current_version AS templateCurrentVersion,
+             k.source_app AS sourceApp, k.source_title AS sourceTitle, k.source_url AS sourceUrl
            FROM checklists k LEFT JOIN users cb ON cb.id = k.created_by LEFT JOIN templates t ON t.id = k.template_id`,
         )} WHERE k.id = ?`,
       )
@@ -736,7 +758,7 @@ export class ChecklistService {
   }
 
   get(id: number, actor: Actor): ChecklistDetail {
-    const row = this.visible(id, actor);
+    const { sourceApp, sourceTitle, sourceUrl, ...row } = this.visible(id, actor);
     const today = this.today();
     const state = checklistState(row.status, row.dueDate, today);
     const items = (
@@ -754,11 +776,15 @@ export class ChecklistService {
     const comments = this.db
       .prepare('SELECT id, user_id AS userId, author_name AS authorName, body, created_at AS createdAt FROM comments WHERE checklist_id = ? ORDER BY created_at, id')
       .all(id) as unknown as Comment[];
+    const source: ChecklistSource | null = sourceApp
+      ? { app: sourceApp, appName: suiteAppName(sourceApp), title: sourceTitle, url: /^https?:\/\//i.test(sourceUrl) ? sourceUrl : null }
+      : null;
     return {
       ...row,
       state,
       items,
       comments,
+      source,
       permissions: { canWork: this.canWork(row, actor), canManage: isManager(actor), canDelete: actor.role === 'admin' },
     };
   }
@@ -822,6 +848,59 @@ export class ChecklistService {
       for (const item of this.templates.items(templateId, t.version)) insert.run(id, item.position, item.title, item.instructions, item.required ? 1 : 0, id);
       return id;
     });
+  }
+
+  /**
+   * Creates a one-off checklist that comes from no template or schedule, with one required item: a task that another
+   * app of JSP-IT Business Suite sent (POST /api/suite/tasks). The title is the checklist's and the item's, the detail
+   * the checklist's description. The source and the caller's idempotency key are kept with the checklist; the same key
+   * of the same person (the creator) never creates a second checklist (see bySuiteKey).
+   */
+  createTask(
+    input: {
+      title: string;
+      detail: string;
+      dueDate: string;
+      assigneeId: number | null;
+      source: { app: string; title: string; url: string } | null;
+      key: string | null;
+    },
+    actor: Actor,
+  ): number {
+    return transaction(this.db, () => {
+      if (input.assigneeId !== null && !this.db.prepare('SELECT 1 FROM users WHERE id = ? AND disabled = 0').get(input.assigneeId)) {
+        throw new ConflictError('The responsible person is not an active user', 'unknown_user');
+      }
+      const ts = this.now().toISOString();
+      const r = this.db
+        .prepare(
+          `INSERT INTO checklists (title, description, assignee_id, due_date, status, created_by, created_at, updated_at,
+             source_app, source_title, source_url, suite_key)
+           VALUES (?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          input.title,
+          input.detail,
+          input.assigneeId,
+          input.dueDate,
+          actor.id,
+          ts,
+          ts,
+          input.source?.app ?? '',
+          input.source?.title ?? '',
+          input.source?.url ?? '',
+          input.key,
+        );
+      const id = Number(r.lastInsertRowid);
+      this.db.prepare("INSERT INTO checklist_items (checklist_id, position, title, instructions, required) VALUES (?, 0, ?, '', 1)").run(id, input.title);
+      return id;
+    });
+  }
+
+  /** The checklist that a person created with an idempotency key, if it still exists. */
+  bySuiteKey(userId: number, key: string): number | null {
+    const row = this.db.prepare('SELECT id FROM checklists WHERE created_by = ? AND suite_key = ?').get(userId, key) as { id: number } | undefined;
+    return row?.id ?? null;
   }
 
   /**
@@ -951,7 +1030,7 @@ export class ChecklistService {
     return { id: Number(r.lastInsertRowid), userId: actor.id, authorName: actor.name, body, createdAt: ts };
   }
 
-  /** Counts of the checklists the actor can see, for the Today view and the JSP Business Suite summary. */
+  /** Counts of the checklists the actor can see, for the Today view and the JSP-IT Business Suite summary. */
   counts(actor: Actor) {
     const today = this.today();
     const scope = this.scope(actor);
@@ -978,7 +1057,7 @@ export class ChecklistService {
   }
 
   /**
-   * For the JSP Business Suite feed and agenda: the open checklists due from `from` to `to` (dates, inclusive) that are
+   * For the JSP-IT Business Suite feed and agenda: the open checklists due from `from` to `to` (dates, inclusive) that are
    * the actor's own or shared, by due date, own ones first. At most `limit`.
    */
   dueBetween(actor: Actor, from: string, to: string, limit: number): ChecklistSummary[] {
@@ -994,7 +1073,7 @@ export class ChecklistService {
   }
 
   /**
-   * For the JSP Business Suite feed: the checklists the actor can see that were completed from `from` (inclusive) to
+   * For the JSP-IT Business Suite feed: the checklists the actor can see that were completed from `from` (inclusive) to
    * `to` (exclusive), both UTC timestamps. At most `limit`.
    */
   completedBetween(actor: Actor, from: string, to: string, limit: number): ChecklistSummary[] {
