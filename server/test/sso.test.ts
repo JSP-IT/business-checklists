@@ -611,8 +611,8 @@ describe('suite feed', () => {
     const fi = (await feed(t, employeeToken, `?date=${TODAY}&tz=America/New_York`, 'fi')).json() as Feed;
     expect(fi.items.map((i) => [i.time, i.title, i.detail])).toEqual([
       ['2026-06-10T00:00:00-04:00', 'Tarkistuslista erääntyy: Open the shop', 'Oma tarkistuslista, 1/2 kohtaa tehty'],
-      ['2026-06-10T00:00:00-04:00', 'Tarkistuslista erääntyy: Water the plants', 'Tiimin yhteinen, 0/2 kohtaa tehty'],
-      ['2026-06-10T00:30:00-04:00', 'Tarkistuslista valmis: Empty the bins', 'Kuittaaja: employee user'],
+      ['2026-06-10T00:00:00-04:00', 'Tarkistuslista erääntyy: Water the plants', 'Yhteinen tarkistuslista, 0/2 kohtaa tehty'],
+      ['2026-06-10T00:30:00-04:00', 'Tarkistuslista valmis: Empty the bins', 'Kuittasi employee user'],
     ]);
     const nyYesterday = (await feed(t, employeeToken, '?date=2026-06-09&tz=America/New_York')).json() as Feed;
     expect(nyYesterday.items.map((i) => [i.kind, i.time])).toEqual([
@@ -794,7 +794,7 @@ describe('suite agenda', () => {
     expect(res.items[3]).toMatchObject({ title: 'Checklist due: Weekly cleaning', detail: 'Shared with the team, recurring, 2 items', url: `${PUBLIC_URL}/templates/${weekly.templateId}` });
     const fi = await agenda(employeeToken, '?from=2026-06-12&to=2026-06-14&tz=America/New_York', 'fi');
     expect(fi.items.map((i) => [i.time, i.title, i.detail])).toEqual([
-      ['2026-06-12T00:00:00-04:00', 'Tarkistuslista erääntyy: Weekly cleaning', 'Tiimin yhteinen, toistuva, 2 kohtaa'],
+      ['2026-06-12T00:00:00-04:00', 'Tarkistuslista erääntyy: Weekly cleaning', 'Yhteinen tarkistuslista, toistuva, 2 kohtaa'],
       ['2026-06-14T00:00:00-04:00', 'Tarkistuslista erääntyy: Fridge log', 'Oma tarkistuslista, toistuva, 2 kohtaa'],
     ]);
 
