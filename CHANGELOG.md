@@ -6,6 +6,19 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-08
+
+### Added
+
+- `GET /api/suite/export`: everything of the organization's own as one JSON document for moving it to another
+  JSP-IT Business Suite installation: categories, templates with their versions, schedules, checklists with their
+  items and comments, the company name and the users they refer to (administrators). Records keep their ids; demo
+  data, passwords, sessions and single sign-on subjects are never exported.
+- `GET /api/suite/import` tells whether the app can take an import, and `POST /api/suite/import` loads an export
+  document into an app without records of its own, all or nothing (administrators). Users are matched by email
+  address or created without a password; demo data is removed first; the addresses of other suite apps are
+  rewritten with `urlRewrites`.
+
 ## [0.5.1] - 2026-12-08
 
 ### Changed
@@ -114,7 +127,8 @@ First release.
 - SQLite storage with automatic migrations, Finnish and English sample data (`npm run seed`), Docker image and
   Compose example.
 
-[Unreleased]: https://github.com/JSP-IT/business-checklists/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/JSP-IT/business-checklists/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/JSP-IT/business-checklists/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/JSP-IT/business-checklists/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/JSP-IT/business-checklists/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/JSP-IT/business-checklists/compare/v0.3.0...v0.4.0
