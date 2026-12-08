@@ -284,15 +284,15 @@ describe('suite export and import', () => {
       expect(res.json()).toEqual({ error: 'unsupported_format' });
     }
     const broken: [string, (d: Doc) => void, RegExp][] = [
-      ['a missing category', (d) => ((d.data.checklists[0] as { categoryId: number }).categoryId = 999), /checklists\.0\.categoryId: No categories with id 999/],
-      ['an unknown user', (d) => ((d.data.comments[0] as { user: string }).user = 'u99'), /comments\.0\.user: Unknown user u99/],
-      ['a duplicate id', (d) => d.data.categories.push({ ...d.data.categories[0]!, name: 'Other' }), /categories\.2\.id: Duplicate id/],
+      ['a missing category', (d) => ((d.data.checklists![0] as { categoryId: number }).categoryId = 999), /checklists\.0\.categoryId: No categories with id 999/],
+      ['an unknown user', (d) => ((d.data.comments![0] as { user: string }).user = 'u99'), /comments\.0\.user: Unknown user u99/],
+      ['a duplicate id', (d) => d.data.categories!.push({ ...d.data.categories![0]!, name: 'Other' }), /categories\.2\.id: Duplicate id/],
       ['a duplicate email', (d) => d.users.push({ ...d.users[0]!, ref: 'u9', email: 'ADMIN@example.com' }), /users\.4\.email: Duplicate email/],
-      ['a wrong type', (d) => ((d.data.checklists[0] as { dueDate: unknown }).dueDate = 20260601), /checklists\.0\.dueDate/],
-      ['an invalid status', (d) => ((d.data.checklists[0] as { status: string }).status = 'lost'), /checklists\.0\.status/],
-      ['a too long title', (d) => ((d.data.templateVersions[0] as { title: string }).title = 'x'.repeat(201)), /templateVersions\.0\.title/],
-      ['an invalid schedule', (d) => ((d.data.schedules[0] as { weekdays: number[] }).weekdays = []), /schedules\.0\.weekdays: Required/],
-      ['a missing current version', (d) => ((d.data.templates[0] as { currentVersion: number }).currentVersion = 7), /templates\.0\.currentVersion/],
+      ['a wrong type', (d) => ((d.data.checklists![0] as { dueDate: unknown }).dueDate = 20260601), /checklists\.0\.dueDate/],
+      ['an invalid status', (d) => ((d.data.checklists![0] as { status: string }).status = 'lost'), /checklists\.0\.status/],
+      ['a too long title', (d) => ((d.data.templateVersions![0] as { title: string }).title = 'x'.repeat(201)), /templateVersions\.0\.title/],
+      ['an invalid schedule', (d) => ((d.data.schedules![0] as { weekdays: number[] }).weekdays = []), /schedules\.0\.weekdays: Required/],
+      ['a missing current version', (d) => ((d.data.templates![0] as { currentVersion: number }).currentVersion = 7), /templates\.0\.currentVersion/],
       ['a missing table', (d) => delete d.data.comments, /data\.comments/],
     ];
     for (const [what, change, detail] of broken) {
