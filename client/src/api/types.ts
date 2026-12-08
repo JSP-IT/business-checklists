@@ -24,7 +24,7 @@ export interface AuthStatus {
   localLogin?: boolean;
   /** Single sign-on is on; providerName is the name for the sign-in button, or null for a generic text. */
   sso?: { providerName: string | null } | null;
-  /** Address of the JSP Business Suite dashboard, or null. */
+  /** Address of the JSP-IT Business Suite dashboard, or null. */
   suiteUrl?: string | null;
   /** The signed-in user can change their own password. */
   canChangePassword?: boolean;

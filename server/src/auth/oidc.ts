@@ -1,4 +1,4 @@
-// Single sign-on through an OpenID Connect provider, such as the Keycloak of JSP Business Suite: the authorization
+// Single sign-on through an OpenID Connect provider, such as the Keycloak of JSP-IT Business Suite: the authorization
 // code flow with PKCE, state and nonce (openid-client), and checking the provider's access tokens for the suite's
 // summary endpoint (jose). See the suite's integration contract, version 1.
 import { randomBytes } from 'node:crypto';

@@ -29,10 +29,10 @@ export const isoDate = z
 /** An IANA time zone the runtime knows, e.g. Europe/Helsinki. */
 export const timeZone = z.string().max(64).refine(isTimeZone, 'Unknown time zone');
 
-/** Query of the JSP Business Suite feed: the day and the time zone that defines it, both optional. */
+/** Query of the JSP-IT Business Suite feed: the day and the time zone that defines it, both optional. */
 export const suiteFeedQuery = z.object({ date: isoDate.optional(), tz: timeZone.optional() });
 
-/** Query of the JSP Business Suite agenda: the first and last day (inclusive, at most 92 days) and an optional zone. */
+/** Query of the JSP-IT Business Suite agenda: the first and last day (inclusive, at most 92 days) and an optional zone. */
 export const suiteAgendaQuery = z
   .object({ from: isoDate, to: isoDate, tz: timeZone.optional() })
   .superRefine((q, ctx) => {
@@ -40,7 +40,7 @@ export const suiteAgendaQuery = z
     else if (daysBetween(q.from, q.to) + 1 > MAX_AGENDA_DAYS) ctx.addIssue({ code: 'custom', path: ['to'], message: `At most ${MAX_AGENDA_DAYS} days` });
   });
 
-/** Query of adding the JSP Business Suite demo data: the time zone its dates follow, optional. */
+/** Query of adding the JSP-IT Business Suite demo data: the time zone its dates follow, optional. */
 export const suiteDemoQuery = z.object({ tz: timeZone.optional() });
 
 export const id = z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER);

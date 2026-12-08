@@ -31,7 +31,7 @@ function ssoConfig(localLogin = true, extra: Record<string, string> = {}): Parti
     NODE_ENV: 'test',
     OIDC_ISSUER: provider.issuer,
     OIDC_CLIENT_SECRET: 'test-secret',
-    OIDC_PROVIDER_NAME: 'JSP Business Suite',
+    OIDC_PROVIDER_NAME: 'JSP-IT Business Suite',
     PUBLIC_URL,
     SUITE_URL: 'https://suite.example.test',
     AUTH_LOCAL_LOGIN: String(localLogin),
@@ -177,7 +177,7 @@ describe('single sign-on', () => {
     // The web client's next request is same-site and carries the session cookie.
     const status = (await client.get('/api/auth/status')).json();
     expect(status).toMatchObject({ user: { email: 'new.person@example.com', name: 'Test sub-new', role: 'manager' }, localLogin: true, canChangePassword: false });
-    expect(status.sso).toEqual({ providerName: 'JSP Business Suite' });
+    expect(status.sso).toEqual({ providerName: 'JSP-IT Business Suite' });
     expect(status.suiteUrl).toBe('https://suite.example.test');
     expect(userRow(t, 'new.person@example.com')).toMatchObject({ oidc_subject: 'sub-new', role: 'manager' });
     // A user created by single sign-on cannot sign in with a password.

@@ -477,7 +477,7 @@ export class ScheduleService {
 
   /**
    * The checklists that the active schedules will create after today and that are due from `from` to `to` (dates,
-   * inclusive), for the JSP Business Suite agenda: those of the user and the shared ones. A schedule whose responsible
+   * inclusive), for the JSP-IT Business Suite agenda: those of the user and the shared ones. A schedule whose responsible
    * person was deactivated creates shared checklists, so those count as shared.
    */
   projected(userId: number, from: string, to: string): ProjectedChecklist[] {
@@ -951,7 +951,7 @@ export class ChecklistService {
     return { id: Number(r.lastInsertRowid), userId: actor.id, authorName: actor.name, body, createdAt: ts };
   }
 
-  /** Counts of the checklists the actor can see, for the Today view and the JSP Business Suite summary. */
+  /** Counts of the checklists the actor can see, for the Today view and the JSP-IT Business Suite summary. */
   counts(actor: Actor) {
     const today = this.today();
     const scope = this.scope(actor);
@@ -978,7 +978,7 @@ export class ChecklistService {
   }
 
   /**
-   * For the JSP Business Suite feed and agenda: the open checklists due from `from` to `to` (dates, inclusive) that are
+   * For the JSP-IT Business Suite feed and agenda: the open checklists due from `from` to `to` (dates, inclusive) that are
    * the actor's own or shared, by due date, own ones first. At most `limit`.
    */
   dueBetween(actor: Actor, from: string, to: string, limit: number): ChecklistSummary[] {
@@ -994,7 +994,7 @@ export class ChecklistService {
   }
 
   /**
-   * For the JSP Business Suite feed: the checklists the actor can see that were completed from `from` (inclusive) to
+   * For the JSP-IT Business Suite feed: the checklists the actor can see that were completed from `from` (inclusive) to
    * `to` (exclusive), both UTC timestamps. At most `limit`.
    */
   completedBetween(actor: Actor, from: string, to: string, limit: number): ChecklistSummary[] {

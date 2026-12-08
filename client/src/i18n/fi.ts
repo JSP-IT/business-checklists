@@ -15,8 +15,8 @@ export const fi: Record<MessageKey, string> = {
   'nav.signOut': 'Kirjaudu ulos',
   'nav.openMenu': 'Avaa valikko',
   'nav.closeMenu': 'Sulje valikko',
-  'nav.suite': 'JSP Business Suite',
-  'nav.suiteLabel': 'Takaisin JSP Business Suiteen',
+  'nav.suite': 'JSP-IT Business Suite',
+  'nav.suiteLabel': 'Takaisin JSP-IT Business Suiteen',
 
   'common.loading': 'Ladataan…',
   'common.error': 'Jokin meni vikaan. Yritä uudelleen.',

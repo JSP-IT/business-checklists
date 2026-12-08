@@ -27,7 +27,7 @@ unbounded number of checklists).
 
 - **Authentication:** every API endpoint except health, sign-in and first-run setup requires a session.
   Passwords are hashed with scrypt and a per-password salt. Failed sign-ins are rate-limited per IP and per
-  account. The JSP Business Suite endpoints (summary, feed, agenda and demo data) accept only a bearer access token
+  account. The JSP-IT Business Suite endpoints (summary, feed, agenda and demo data) accept only a bearer access token
   of the configured provider, and only administrators may add or remove demo data. Demo users cannot sign in.
 - **Single sign-on (optional):** the authorization code flow with PKCE, `state` and `nonce`. The pending state is
   kept on the server and bound to the browser with a short-lived (10 minutes) `HttpOnly`, `SameSite=Lax` cookie;
@@ -41,7 +41,7 @@ unbounded number of checklists).
   Employees can read and change only checklists assigned to them or shared; others return `404`, also in list
   results and exports. There is always at least one active administrator.
 - **CSRF:** state-changing requests must carry `X-Requested-With: business-checklists`. Browsers cannot add this header
-  to cross-site requests without a CORS preflight, which the server does not allow. The JSP Business Suite endpoints
+  to cross-site requests without a CORS preflight, which the server does not allow. The JSP-IT Business Suite endpoints
   under `/api/suite/` ignore the session cookie and need a bearer token instead, which a cross-site request cannot
   carry either.
 - **Input validation:** all request bodies, query strings and route parameters are validated with Zod (types,

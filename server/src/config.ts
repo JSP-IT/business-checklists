@@ -23,7 +23,7 @@ export interface Config {
   oidc: OidcConfig | null;
   /** Password sign-in, first-run setup and password management. Always true without single sign-on. */
   localLogin: boolean;
-  /** Address of the JSP Business Suite dashboard, linked from the app; null hides the link. */
+  /** Address of the JSP-IT Business Suite dashboard, linked from the app; null hides the link. */
   suiteUrl: string | null;
 }
 
@@ -86,7 +86,7 @@ function secret(env: NodeJS.ProcessEnv, name: string, errors: string[]): string 
   }
 }
 
-/** Single sign-on settings of the JSP Business Suite integration contract (version 1). */
+/** Single sign-on settings of the JSP-IT Business Suite integration contract (version 1). */
 function loadSso(env: NodeJS.ProcessEnv): Pick<Config, 'publicUrl' | 'oidc' | 'localLogin' | 'suiteUrl'> {
   const errors: string[] = [];
   const publicUrl = baseUrl('PUBLIC_URL', env.PUBLIC_URL, errors);

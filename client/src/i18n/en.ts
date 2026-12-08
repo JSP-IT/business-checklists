@@ -13,8 +13,8 @@ export const en = {
   'nav.signOut': 'Sign out',
   'nav.openMenu': 'Open menu',
   'nav.closeMenu': 'Close menu',
-  'nav.suite': 'JSP Business Suite',
-  'nav.suiteLabel': 'Back to JSP Business Suite',
+  'nav.suite': 'JSP-IT Business Suite',
+  'nav.suiteLabel': 'Back to JSP-IT Business Suite',
 
   'common.loading': 'Loading…',
   'common.error': 'Something went wrong. Please try again.',
