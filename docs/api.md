@@ -6,7 +6,8 @@ The web client talks to the server through this JSON API. You can use it for scr
 - **Authentication:** sign in with `POST /api/auth/login`. The server sets the `bc_session` cookie, which you send
   with every following request.
 - **CSRF:** every `POST`, `PUT`, `PATCH` and `DELETE` request must carry the header
-  `X-Requested-With: business-checklists`. Requests without it are rejected with `403`.
+  `X-Requested-With: business-checklists`. Requests without it are rejected with `403`. The JSP Business Suite
+  endpoints under `/api/suite/` use a bearer token instead of the session cookie and need no such header.
 - **Dates** are `YYYY-MM-DD` in the server's local time zone. **Timestamps** are ISO 8601 in UTC.
 - **Roles:** *employee* < *manager* < *admin*. The column *Role* gives the lowest role that may call the endpoint.
   Employees only see checklists assigned to them or shared (unassigned); other checklists return `404`.
@@ -106,11 +107,82 @@ Accept-Language: en
 }
 ```
 
-- `agenda` (all day, `warning`): open checklists due on the date that are the person's own or shared with the team,
-  own ones first.
+- `agenda` (all day): open checklists due on the date that are the person's own or shared with the team, own ones
+  first, and on a later date also the checklists that the schedules will create (see the agenda below). `tone` is
+  `danger` for a date before today in `tz`, `warning` for today and `neutral` for later dates. A checklist of a
+  schedule has the id `schedule:<schedule id>:<occurrence date>`, other checklists `checklist:<id>:due`.
 - `activity` (`good`): checklists completed during the day, up to now, that the person can see like in the
   checklist list (employees: their own and shared ones; managers and admins: all), with who completed them.
 - At most 50 items, sorted by `time`. Titles are cut to 160 characters.
+
+## JSP Business Suite agenda
+
+`GET /api/suite/agenda` gives the suite's calendars the person's checklists of a range of days. It is authenticated
+like the summary, with the same errors and the same visibility as the feed's agenda. `from` and `to` (`YYYY-MM-DD`,
+inclusive, `to` not before `from`, at most 92 days) are required; `tz` (an IANA time zone) defines the days and
+defaults to the server's time zone. Anything else gives `400` with `error: "validation"`.
+
+```
+GET /api/suite/agenda?from=2026-12-01&to=2026-12-31&tz=Europe/Helsinki
+Authorization: Bearer <access token>
+Accept-Language: en
+```
+
+```json
+{
+  "contract": 1,
+  "app": "business-checklists",
+  "from": "2026-12-01",
+  "to": "2026-12-31",
+  "items": [
+    { "id": "checklist:12:due", "kind": "agenda", "time": "2026-12-07T00:00:00+02:00", "allDay": true, "title": "Checklist due: Opening routine", "detail": "Your checklist, 2 of 6 items done", "tone": "warning", "url": "https://checklists.example.com/checklists/12" },
+    { "id": "schedule:3:2026-12-11", "kind": "agenda", "time": "2026-12-11T00:00:00+02:00", "allDay": true, "title": "Checklist due: Weekly office maintenance", "detail": "Shared with the team, recurring, 5 items", "tone": "neutral", "url": "https://checklists.example.com/templates/7" }
+  ]
+}
+```
+
+- Every item is an all-day `agenda` item at the start of its due date in `tz`, as in the feed: the open checklists
+  due in the range that are the person's own or shared, and the checklists that active schedules of active templates
+  will create after today and that will be due in the range (recurring checklists expanded). Those link to their
+  template until the schedule creates them.
+- Ids are stable: a checklist of a schedule is `schedule:<schedule id>:<occurrence date>` before and after the
+  schedule creates it, and every item has the same id as in the feed of its day.
+- At most 500 items, sorted by `time` and then `id`.
+
+## JSP Business Suite demo data
+
+`/api/suite/demo` lets the suite fill the app with example data and remove it again. It is authenticated like the
+summary. `GET` needs any role in the app; `POST` and `DELETE` need the `admin` role (`403` otherwise). All three
+answer:
+
+```json
+{ "contract": 1, "app": "business-checklists", "demo": { "present": true, "items": 257 } }
+```
+
+`items` is the number of demo records stored now (rows of every kind, including checklist items and comments).
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/api/suite/demo` | Whether demo data is there. |
+| POST | `/api/suite/demo?tz=<IANA zone>` | Replaces any demo data with a fresh set in the language of `Accept-Language` (`fi` or `en`, default `en`), dated relative to today in `tz` (default: the server's time zone; an invalid zone gives `400`). |
+| DELETE | `/api/suite/demo` | Removes the demo data and nothing else. |
+
+- The demo is a small café company: four demo users (Maija Virtanen, Juha Nieminen, Sanna Korhonen and Pekka
+  Mäkinen, with `@demo.invalid` addresses), the five sample categories (existing categories with the same name are
+  used as they are), nine templates with eight schedules, a week of history and 20–30 checklists: completed ones,
+  one completed earlier today, overdue ones, ones due today, this week, this month and later, with comments. The
+  administrator who adds it is responsible for several checklists and schedules. The company name is filled in only
+  when it is empty.
+- Every row the demo creates is marked (`demo` column, migration `003`), and so are the checklists that demo
+  schedules create later. Real data is never changed when the demo is added. The app sends no email, reminders or
+  webhooks, so demo data never notifies anyone; the suite endpoints show it like real data.
+- `DELETE` removes exactly the marked rows. Real rows that refer to them are kept and detached as when the referred
+  row is deleted: a checklist or schedule of a demo user becomes shared, a checklist of a demo template or schedule
+  keeps its own copy of the items, a template in a demo category becomes uncategorized, and a company name filled in
+  by the demo is emptied (one saved in the app is kept). Comments on demo checklists and versions of demo templates
+  go with them.
+- Demo users have no password and no single sign-on subject, and cannot sign in: password sign-in refuses them even
+  if an administrator sets a password, and single sign-on never links a person to them by email address.
 
 ## Today view
 

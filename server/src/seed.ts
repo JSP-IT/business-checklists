@@ -37,10 +37,10 @@ export const SAMPLE_USERS = [
   { email: 'jari@example.com', name: 'Jari Koski', password: 'employee-demo-2026', role: 'employee' },
 ] as const;
 
-type Text = readonly [en: string, fi: string];
-type ItemDef = readonly [title: Text, instructions?: Text, required?: boolean];
+export type Text = readonly [en: string, fi: string];
+export type ItemDef = readonly [title: Text, instructions?: Text, required?: boolean];
 
-interface TemplateDef {
+export interface TemplateDef {
   key: string;
   category: number;
   title: Text;
@@ -48,7 +48,7 @@ interface TemplateDef {
   items: ItemDef[];
 }
 
-const CATEGORIES: { name: Text; color: CategoryColor }[] = [
+export const CATEGORIES: { name: Text; color: CategoryColor }[] = [
   { name: ['Opening and closing', 'Avaus ja sulkeminen'], color: 'teal' },
   { name: ['Office maintenance', 'Toimiston ylläpito'], color: 'blue' },
   { name: ['Quality assurance', 'Laadunvarmistus'], color: 'purple' },
@@ -71,7 +71,7 @@ const OPENING_V1: ItemDef[] = [
   [['Unlock the front door at opening time', 'Avaa ulko-ovi aukeamisaikaan']],
 ];
 
-const TEMPLATES: TemplateDef[] = [
+export const TEMPLATES: TemplateDef[] = [
   {
     key: 'opening',
     category: 0,

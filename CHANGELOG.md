@@ -6,6 +6,20 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-08
+
+### Added
+
+- `GET /api/suite/agenda`: the person's checklists of up to 92 days for the suite's calendars, recurring ones expanded.
+- `GET`, `POST` and `DELETE /api/suite/demo`: marked, removable demo data for JSP Business Suite (administrators).
+
+### Changed
+
+- The suite feed's agenda shares the agenda's rules: a checklist of a schedule has the id
+  `schedule:<schedule id>:<occurrence date>`, which it keeps when the schedule creates it; a checklist due before
+  today is `danger` and one due later `neutral`; a later day also shows the checklists the schedules will create.
+- The JSP Business Suite endpoints need no CSRF header: they use only the bearer token, never the session cookie.
+
 ## [0.3.0] - 2026-12-07
 
 ### Added
@@ -78,7 +92,8 @@ First release.
 - SQLite storage with automatic migrations, Finnish and English sample data (`npm run seed`), Docker image and
   Compose example.
 
-[Unreleased]: https://github.com/JSP-IT/business-checklists/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/JSP-IT/business-checklists/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/JSP-IT/business-checklists/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/JSP-IT/business-checklists/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/JSP-IT/business-checklists/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/JSP-IT/business-checklists/compare/v0.1.0...v0.2.0

@@ -675,6 +675,402 @@ describe('suite feed', () => {
   });
 });
 
+describe('suite agenda', () => {
+  const get = (t: TestApp, path: string, token?: string, lang?: string) =>
+    t.app.inject({
+      method: 'GET',
+      url: path,
+      headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(lang ? { 'accept-language': lang } : {}) },
+    });
+  type Item = { id: string; kind: string; time: string; allDay: boolean; end?: string; title: string; detail?: string; tone: string; url: string };
+  type Agenda = { contract: number; app: string; from: string; to: string; items: Item[] };
+  const sorted = (items: Item[]) =>
+    items.every((x, i) => i === 0 || Date.parse(items[i - 1]!.time) < Date.parse(x.time) || (items[i - 1]!.time === x.time && items[i - 1]!.id < x.id));
+
+  it('answers 404 without single sign-on', async () => {
+    const plain = await makeApp();
+    expect((await get(plain, `/api/suite/agenda?from=${TODAY}&to=${TODAY}`, 'x')).statusCode).toBe(404);
+  });
+
+  it('checks the bearer token, the role and the range, and returns at most 500 items', async () => {
+    const t = await makeApp(new Date(`${TODAY}T09:00:00`), ssoConfig(true));
+    const admin = await setupAdmin(t.app);
+    const noToken = await get(t, `/api/suite/agenda?from=${TODAY}&to=${TODAY}`);
+    expect(noToken.statusCode).toBe(401);
+    expect(noToken.headers['www-authenticate']).toMatch(/^Bearer/);
+    expect(noToken.headers['cache-control']).toBe('no-store');
+    expect((await get(t, `/api/suite/agenda?from=${TODAY}&to=${TODAY}`, await provider.signWithUnknownKey(person('sub-admin', ADMIN.email, CLIENT_ID, 'admin')))).statusCode).toBe(401);
+    expect((await get(t, `/api/suite/agenda?from=${TODAY}&to=${TODAY}`, await provider.sign(person('sub-x', 'x@example.com', CLIENT_ID)))).statusCode).toBe(403);
+
+    const token = await provider.sign(person('sub-admin', ADMIN.email, CLIENT_ID, 'admin'));
+    const bad = [
+      '',
+      `?to=${TODAY}`,
+      `?from=${TODAY}`,
+      `?from=2026-02-30&to=${TODAY}`,
+      `?from=${TODAY}&to=tomorrow`,
+      `?from=2026-6-1&to=${TODAY}`,
+      `?from=${TODAY}&to=${TODAY}&tz=Mars/Olympus_Mons`,
+      `?from=${TODAY}&to=${TODAY}&tz=`,
+      `?from=${TODAY}&to=${TODAY}&tz=%2B02:00`,
+      `?from=${TODAY}&to=2026-06-09`,
+      `?from=${TODAY}&to=2026-09-10`, // 93 days
+    ];
+    for (const query of bad) {
+      const res = await get(t, `/api/suite/agenda${query}`, token);
+      expect(res.statusCode, query).toBe(400);
+      expect(res.json().error, query).toBe('validation');
+    }
+    const empty = await get(t, `/api/suite/agenda?from=${TODAY}&to=${TODAY}`, token);
+    expect(empty.statusCode, empty.body).toBe(200);
+    expect(empty.headers['cache-control']).toBe('no-store');
+    expect(empty.json()).toEqual({ contract: 1, app: 'business-checklists', from: TODAY, to: TODAY, items: [] });
+
+    // Seven daily shared schedules over 92 days are 644 checklists: the first 500 by time and id.
+    for (let i = 0; i < 7; i += 1) {
+      const tpl = (await admin.post('/api/templates', { title: `Round ${i}`, items: [{ title: 'Check' }] })).json() as { id: number };
+      expect((await admin.post(`/api/templates/${tpl.id}/schedules`, { frequency: 'daily', startDate: TODAY })).statusCode).toBe(201);
+    }
+    const full = await get(t, `/api/suite/agenda?from=${TODAY}&to=2026-09-09&tz=Europe/Helsinki`, token);
+    expect(full.statusCode, full.body).toBe(200);
+    const items = (full.json() as Agenda).items;
+    expect(items).toHaveLength(500);
+    expect(sorted(items)).toBe(true);
+    expect(new Set(items.map((i) => i.id)).size).toBe(500);
+    for (const i of items) expect(i.id).toMatch(/^[a-z0-9_.:-]{1,80}$/);
+    expect(items[0]).toMatchObject({ kind: 'agenda', allDay: true, time: `${TODAY}T00:00:00+03:00`, tone: 'warning' });
+    expect(items[499]!.time.slice(0, 10) < '2026-09-09').toBe(true);
+  });
+
+  it('lists the person’s checklists of every day in the range, with recurring ones expanded and the feed’s ids', async () => {
+    const t = await makeApp(new Date(`${TODAY}T09:00:00`), ssoConfig(true));
+    const admin = await setupAdmin(t.app);
+    const employee = await userClient(t.app, admin, 'employee', 'employee@example.com');
+    const other = await userClient(t.app, admin, 'employee', 'other@example.com');
+    const template = async (title: string) =>
+      ((await admin.post('/api/templates', { title, items: [{ title: 'One', required: false }, { title: 'Two', required: false }] })).json() as { id: number }).id;
+    const tpl = await template('Opening');
+    const start = async (title: string, dueDate: string, assigneeId: number | null) =>
+      ((await admin.post('/api/checklists', { templateId: tpl, title, dueDate, assigneeId })).json() as { id: number }).id;
+    const overdue = await start('Yesterday’s round', '2026-06-09', employee.userId);
+    const shared = await start('Water the plants', TODAY, null);
+    await start('Count the till', '2026-06-11', other.userId);
+    const later = await start('Order supplies', '2026-06-20', employee.userId);
+    await start('Outside after', '2026-06-22', employee.userId);
+    await start('Outside before', '2026-06-07', employee.userId);
+    const schedule = async (title: string, body: Record<string, unknown>) => {
+      const res = await admin.post(`/api/templates/${await template(title)}/schedules`, { startDate: TODAY, ...body });
+      expect(res.statusCode, res.body).toBe(201);
+      return res.json() as { id: number; templateId: number };
+    };
+    const weekly = await schedule('Weekly cleaning', { frequency: 'weekly', weekdays: [5] });
+    const fridge = await schedule('Fridge log', { frequency: 'daily', interval: 3, dueOffsetDays: 1, assigneeId: employee.userId });
+    await schedule('Delivery check', { frequency: 'weekly', weekdays: [1, 3, 5], assigneeId: other.userId });
+
+    const employeeToken = await provider.sign(person('sub-e', 'employee@example.com', CLIENT_ID, 'employee'));
+    const agenda = async (token: string, query: string, lang = 'en') => {
+      const res = await get(t, `/api/suite/agenda${query}`, token, lang);
+      expect(res.statusCode, res.body).toBe(200);
+      return res.json() as Agenda;
+    };
+    const res = await agenda(employeeToken, '?from=2026-06-08&to=2026-06-21&tz=Europe/Helsinki');
+    expect(res).toMatchObject({ contract: 1, app: 'business-checklists', from: '2026-06-08', to: '2026-06-21' });
+    const fridgeToday = t.db.prepare('SELECT id FROM checklists WHERE schedule_id = ? AND occurrence_date = ?').get(fridge.id, TODAY) as { id: number };
+    expect(res.items.map((i) => [i.id, i.time.slice(0, 10), i.tone])).toEqual([
+      [`checklist:${overdue}:due`, '2026-06-09', 'danger'],
+      [`checklist:${shared}:due`, TODAY, 'warning'],
+      [`schedule:${fridge.id}:${TODAY}`, '2026-06-11', 'neutral'],
+      [`schedule:${weekly.id}:2026-06-12`, '2026-06-12', 'neutral'],
+      [`schedule:${fridge.id}:2026-06-13`, '2026-06-14', 'neutral'],
+      [`schedule:${fridge.id}:2026-06-16`, '2026-06-17', 'neutral'],
+      [`schedule:${weekly.id}:2026-06-19`, '2026-06-19', 'neutral'],
+      [`checklist:${later}:due`, '2026-06-20', 'neutral'],
+      [`schedule:${fridge.id}:2026-06-19`, '2026-06-20', 'neutral'],
+    ]);
+    expect(sorted(res.items)).toBe(true);
+    expect(res.items.every((i) => i.kind === 'agenda' && i.allDay && i.time.endsWith('T00:00:00+03:00') && i.end === undefined)).toBe(true);
+    // A checklist the schedule has created links to it; one it will create links to its template.
+    expect(res.items[2]).toMatchObject({ title: 'Checklist due: Fridge log', detail: 'Your checklist, 0 of 2 items done', url: `${PUBLIC_URL}/checklists/${fridgeToday.id}` });
+    expect(res.items[3]).toMatchObject({ title: 'Checklist due: Weekly cleaning', detail: 'Shared with the team, recurring, 2 items', url: `${PUBLIC_URL}/templates/${weekly.templateId}` });
+    const fi = await agenda(employeeToken, '?from=2026-06-12&to=2026-06-14&tz=America/New_York', 'fi');
+    expect(fi.items.map((i) => [i.time, i.title, i.detail])).toEqual([
+      ['2026-06-12T00:00:00-04:00', 'Tarkistuslista erääntyy: Weekly cleaning', 'Tiimin yhteinen, toistuva, 2 kohtaa'],
+      ['2026-06-14T00:00:00-04:00', 'Tarkistuslista erääntyy: Fridge log', 'Oma tarkistuslista, toistuva, 2 kohtaa'],
+    ]);
+
+    // Each day's items are the feed's agenda items of that day, with the same ids.
+    for (let d = '2026-06-08'; d <= '2026-06-21'; d = new Date(Date.parse(`${d}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10)) {
+      const feed = (await get(t, `/api/suite/feed?date=${d}&tz=Europe/Helsinki`, employeeToken, 'en')).json() as { items: Item[] };
+      const fromFeed = feed.items.filter((i) => i.kind === 'agenda');
+      const fromAgenda = res.items.filter((i) => i.time.startsWith(d));
+      expect(fromFeed.map((i) => i.id).sort(), d).toEqual(fromAgenda.map((i) => i.id).sort());
+      for (const item of fromFeed) expect(item, d).toEqual(fromAgenda.find((i) => i.id === item.id));
+    }
+
+    // A manager sees their own and shared checklists, like in the feed.
+    const manager = await agenda(await provider.sign(person('sub-m', 'manager@example.com', CLIENT_ID, 'manager')), '?from=2026-06-08&to=2026-06-21');
+    expect(manager.items.map((i) => i.id)).toEqual([`checklist:${shared}:due`, `schedule:${weekly.id}:2026-06-12`, `schedule:${weekly.id}:2026-06-19`]);
+
+    // Days later the schedules have created the checklists: the ids stay the same.
+    t.clock.now = new Date('2026-06-13T09:00:00');
+    const after = await agenda(employeeToken, '?from=2026-06-08&to=2026-06-21&tz=Europe/Helsinki');
+    expect(after.items.map((i) => i.id)).toEqual(res.items.map((i) => i.id));
+    const weeklyCreated = t.db.prepare('SELECT id FROM checklists WHERE schedule_id = ? AND occurrence_date = ?').get(weekly.id, '2026-06-12') as { id: number };
+    expect(after.items[3]).toMatchObject({ id: `schedule:${weekly.id}:2026-06-12`, tone: 'danger', url: `${PUBLIC_URL}/checklists/${weeklyCreated.id}` });
+    expect(after.items[4]).toMatchObject({ id: `schedule:${fridge.id}:2026-06-13`, tone: 'neutral' });
+  });
+});
+
+describe('suite demo data', () => {
+  const call = (t: TestApp, method: 'GET' | 'POST' | 'DELETE', token?: string, query = '', lang?: string) =>
+    t.app.inject({
+      method,
+      url: `/api/suite/demo${query}`,
+      headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(lang ? { 'accept-language': lang } : {}) },
+    });
+  const TABLES = ['users', 'settings', 'categories', 'templates', 'template_versions', 'template_items', 'schedules', 'checklists', 'checklist_items', 'comments'];
+  const demoRows = (t: TestApp) => TABLES.reduce((n, table) => n + (t.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE demo = 1`).get() as { n: number }).n, 0);
+  const allRows = (t: TestApp) => TABLES.reduce((n, table) => n + (t.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n, 0);
+  /** Every real row of every table, to compare. */
+  const realRows = (t: TestApp) => Object.fromEntries(TABLES.map((table) => [table, t.db.prepare(`SELECT * FROM ${table} WHERE demo = 0 ORDER BY 1`).all()]));
+  const adminToken = () => provider.sign(person('sub-admin', ADMIN.email, CLIENT_ID, 'admin'));
+
+  it('answers 404 without single sign-on', async () => {
+    const plain = await makeApp();
+    for (const method of ['GET', 'POST', 'DELETE'] as const) expect((await call(plain, method, 'x')).statusCode).toBe(404);
+  });
+
+  it('lets anyone with a role read the state and only administrators change it', async () => {
+    const t = await makeApp(new Date(`${TODAY}T09:00:00`), ssoConfig(true));
+    await setupAdmin(t.app);
+    for (const method of ['GET', 'POST', 'DELETE'] as const) {
+      const res = await call(t, method);
+      expect(res.statusCode, method).toBe(401);
+      expect(res.headers['www-authenticate'], method).toMatch(/^Bearer/);
+      expect(res.headers['cache-control'], method).toBe('no-store');
+      expect((await call(t, method, await provider.sign(person('sub-x', 'x@example.com', CLIENT_ID)))).statusCode, method).toBe(403);
+    }
+    for (const role of ['employee', 'manager']) {
+      const token = await provider.sign(person(`sub-${role}`, `${role}@example.com`, CLIENT_ID, role));
+      const read = await call(t, 'GET', token);
+      expect(read.statusCode, role).toBe(200);
+      expect(read.json(), role).toEqual({ contract: 1, app: 'business-checklists', demo: { present: false, items: 0 } });
+      expect((await call(t, 'POST', token)).statusCode, role).toBe(403);
+      expect((await call(t, 'DELETE', token)).statusCode, role).toBe(403);
+    }
+    expect(demoRows(t)).toBe(0);
+    const token = await adminToken();
+    for (const tz of ['Mars/Olympus_Mons', '', '%2B02:00']) expect((await call(t, 'POST', token, `?tz=${tz}`)).statusCode, tz).toBe(400);
+    expect(demoRows(t)).toBe(0);
+    // No CSRF header is needed: the endpoints use the bearer token only.
+    const added = await call(t, 'POST', token, '?tz=Europe/Helsinki');
+    expect(added.statusCode, added.body).toBe(200);
+    expect(added.headers['cache-control']).toBe('no-store');
+  });
+
+  it('adds one marked set, makes the summary and the feed lively, and removes only the demo rows', async () => {
+    const t = await makeApp(new Date(`${TODAY}T09:00:00`), ssoConfig(true));
+    const admin = await setupAdmin(t.app);
+    const employee = await userClient(t.app, admin, 'employee', 'employee@example.com');
+    const realTpl = (await admin.post('/api/templates', { title: 'Real routine', items: [{ title: 'Do it' }] })).json() as { id: number };
+    const realChecklist = (await admin.post('/api/checklists', { templateId: realTpl.id, dueDate: TODAY, assigneeId: employee.userId })).json() as { id: number };
+    const token = await adminToken();
+    expect((await call(t, 'GET', token)).json().demo).toEqual({ present: false, items: 0 });
+    const before = realRows(t);
+    const total = allRows(t);
+
+    const started = performance.now();
+    const res = await call(t, 'POST', token, '?tz=Europe/Helsinki', 'en');
+    expect(performance.now() - started).toBeLessThan(2000);
+    expect(res.statusCode, res.body).toBe(200);
+    const demo = (res.json() as { demo: { present: boolean; items: number } }).demo;
+    // Every new row is marked, and no real row changed.
+    expect(demo.present).toBe(true);
+    expect(demo.items).toBe(demoRows(t));
+    expect(demo.items).toBe(allRows(t) - total);
+    expect(realRows(t)).toEqual(before);
+    const n = (sql: string) => (t.db.prepare(sql).get() as { n: number }).n;
+    const checklists = n('SELECT COUNT(*) AS n FROM checklists WHERE demo = 1');
+    expect(checklists).toBeGreaterThanOrEqual(10);
+    expect(checklists).toBeLessThanOrEqual(30);
+    expect(n('SELECT COUNT(*) AS n FROM templates WHERE demo = 1')).toBe(9);
+    expect(n('SELECT COUNT(*) AS n FROM schedules WHERE demo = 1')).toBe(8);
+    // The organization name was set, so the demo leaves it alone.
+    expect(n("SELECT COUNT(*) AS n FROM settings WHERE demo = 1")).toBe(0);
+
+    // Demo users: fictitious, .invalid addresses, no password and no single sign-on subject.
+    const people = t.db.prepare('SELECT id, name, email, password_hash, oidc_subject, disabled FROM users WHERE demo = 1 ORDER BY id').all() as {
+      id: number;
+      name: string;
+      email: string;
+      password_hash: string;
+      oidc_subject: string | null;
+    }[];
+    expect(people.map((p) => p.name)).toEqual(['Maija Virtanen', 'Juha Nieminen', 'Sanna Korhonen', 'Pekka Mäkinen']);
+    for (const p of people) {
+      expect(p.email).toMatch(/^[a-z.]+@demo\.invalid$/);
+      expect(hasPassword(p.password_hash)).toBe(false);
+      expect(p.oidc_subject).toBeNull();
+    }
+    // The administrator has their own share.
+    const adminId = userRow(t, ADMIN.email)!.id;
+    expect(n(`SELECT COUNT(*) AS n FROM checklists WHERE demo = 1 AND status = 'open' AND assignee_id = ${adminId}`)).toBeGreaterThanOrEqual(3);
+    expect(n(`SELECT COUNT(*) AS n FROM schedules WHERE demo = 1 AND assignee_id = ${adminId}`)).toBeGreaterThanOrEqual(2);
+    // Nothing is stamped in the future.
+    const nowIso = t.clock.now.toISOString();
+    expect(n(`SELECT COUNT(*) AS n FROM checklists WHERE created_at > '${nowIso}' OR completed_at > '${nowIso}' OR updated_at > '${nowIso}'`)).toBe(0);
+    expect(n(`SELECT COUNT(*) AS n FROM checklist_items WHERE done_at > '${nowIso}'`)).toBe(0);
+    expect(n(`SELECT COUNT(*) AS n FROM comments WHERE created_at > '${nowIso}'`)).toBe(0);
+
+    // Every summary number is there, with danger and warning.
+    const summary = (await t.app.inject({ method: 'GET', url: '/api/suite/summary', headers: { authorization: `Bearer ${token}` } })).json() as {
+      items: { id: string; value: number; tone: string }[];
+    };
+    for (const item of summary.items) expect(item.value, item.id).toBeGreaterThan(0);
+    expect(summary.items.find((i) => i.id === 'overdue')!.tone).toBe('danger');
+    expect(summary.items.find((i) => i.id === 'due_today')!.tone).toBe('warning');
+    // Today's feed: the administrator's own checklist due today, and what was done earlier today.
+    const feed = (await t.app.inject({ method: 'GET', url: `/api/suite/feed?date=${TODAY}&tz=Europe/Helsinki`, headers: { authorization: `Bearer ${token}`, 'accept-language': 'en' } })).json() as {
+      items: { id: string; kind: string; time: string; title: string; detail?: string; tone: string }[];
+    };
+    expect(feed.items.some((i) => i.kind === 'agenda' && i.detail?.startsWith('Your checklist') && i.tone === 'warning')).toBe(true);
+    const activity = feed.items.filter((i) => i.kind === 'activity');
+    expect(activity.length).toBeGreaterThan(0);
+    for (const a of activity) {
+      expect(a.time.slice(0, 10)).toBe(TODAY);
+      expect(Date.parse(a.time)).toBeLessThanOrEqual(t.clock.now.getTime());
+    }
+    expect(activity[0]).toMatchObject({ title: 'Checklist completed: Opening procedure', detail: 'Completed by Sanna Korhonen', time: `${TODAY}T07:05:00+03:00` });
+    // The agenda of the next weeks has the demo's recurring checklists.
+    const agenda = (await t.app.inject({ method: 'GET', url: `/api/suite/agenda?from=${TODAY}&to=2026-07-10&tz=Europe/Helsinki`, headers: { authorization: `Bearer ${token}` } })).json() as {
+      items: { id: string }[];
+    };
+    expect(agenda.items.some((i) => i.id.startsWith('schedule:'))).toBe(true);
+
+    // POST again: still one set.
+    const again = (await call(t, 'POST', token, '?tz=Europe/Helsinki')).json() as { demo: { items: number } };
+    expect(again.demo.items).toBe(demo.items);
+    expect(n('SELECT COUNT(*) AS n FROM users WHERE demo = 1')).toBe(4);
+    expect(n('SELECT COUNT(*) AS n FROM checklists WHERE demo = 1')).toBe(checklists);
+    expect(realRows(t)).toEqual(before);
+
+    // Real records that refer to demo records.
+    const maija = people[0]!.id;
+    const demoTpl = (t.db.prepare('SELECT id, category_id FROM templates WHERE demo = 1 ORDER BY id LIMIT 1').get() as { id: number; category_id: number });
+    const assigned = (await admin.post('/api/checklists', { templateId: realTpl.id, dueDate: '2026-06-12', assigneeId: maija })).json() as { id: number };
+    const fromDemoTpl = (await admin.post('/api/checklists', { templateId: demoTpl.id, dueDate: '2026-06-12', assigneeId: null })).json() as { id: number };
+    expect((await admin.put(`/api/templates/${realTpl.id}`, { title: 'Real routine', categoryId: demoTpl.category_id, items: [{ title: 'Do it' }] })).statusCode).toBe(200);
+    const realSchedule = (await admin.post(`/api/templates/${realTpl.id}/schedules`, { frequency: 'weekly', weekdays: [1], startDate: TODAY, assigneeId: maija })).json() as { id: number };
+    // A checklist that a demo schedule creates later is demo data too.
+    t.clock.now = new Date('2026-06-11T09:00:00');
+    await t.app.inject({ method: 'GET', url: '/api/suite/summary', headers: { authorization: `Bearer ${token}` } });
+    expect(n("SELECT COUNT(*) AS n FROM checklists WHERE occurrence_date = '2026-06-11' AND demo = 0")).toBe(0);
+    expect(n("SELECT COUNT(*) AS n FROM checklists WHERE occurrence_date = '2026-06-11' AND demo = 1")).toBeGreaterThan(0);
+    expect(n("SELECT COUNT(*) AS n FROM checklist_items i JOIN checklists k ON k.id = i.checklist_id WHERE k.demo <> i.demo")).toBe(0);
+
+    const removed = await call(t, 'DELETE', token);
+    expect(removed.statusCode, removed.body).toBe(200);
+    expect(removed.json()).toEqual({ contract: 1, app: 'business-checklists', demo: { present: false, items: 0 } });
+    expect(demoRows(t)).toBe(0);
+    expect(t.db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+    // The real records are kept, detached from what was removed.
+    expect((await admin.get(`/api/checklists/${assigned.id}`)).json()).toMatchObject({ assigneeId: null, title: 'Real routine' });
+    expect((await admin.get(`/api/checklists/${fromDemoTpl.id}`)).json()).toMatchObject({ templateId: null, title: 'Opening procedure' });
+    expect((await admin.get(`/api/checklists/${realChecklist.id}`)).statusCode).toBe(200);
+    expect((await admin.get(`/api/templates/${realTpl.id}`)).json()).toMatchObject({ categoryId: null, schedules: [{ id: realSchedule.id, assigneeId: null }] });
+    expect((await admin.get('/api/users')).json().map((u: { email: string }) => u.email).sort()).toEqual([ADMIN.email, 'employee@example.com']);
+    // The app works as before: counts, lists and the feed.
+    expect((await admin.get('/api/dashboard')).statusCode).toBe(200);
+    expect((await call(t, 'GET', token)).json().demo).toEqual({ present: false, items: 0 });
+    const after = (await t.app.inject({ method: 'GET', url: '/api/suite/summary', headers: { authorization: `Bearer ${token}` } })).json() as { items: { id: string; value: number }[] };
+    // Only the real checklist that was due yesterday is overdue.
+    expect(after.items.find((i) => i.id === 'overdue')!.value).toBe(1);
+    // Removing again changes nothing.
+    expect((await call(t, 'DELETE', token)).json().demo).toEqual({ present: false, items: 0 });
+  });
+
+  it('writes the demo in the requested language and fills only an empty company name', async () => {
+    const t = await makeApp(new Date(`${TODAY}T09:00:00`), ssoConfig(false));
+    const token = await adminToken();
+    const title = () => (t.db.prepare("SELECT v.title FROM templates t JOIN template_versions v ON v.template_id = t.id WHERE t.demo = 1 ORDER BY t.id LIMIT 1").get() as { title: string }).title;
+    const org = () => (t.db.prepare("SELECT value FROM settings WHERE key = 'organizationName'").get() as { value: string } | undefined)?.value;
+
+    expect((await call(t, 'POST', token, '', 'fi-FI,fi;q=0.9')).statusCode).toBe(200);
+    expect(title()).toBe('Aamun avausrutiini');
+    expect(org()).toBe('Esimerkki Oy');
+    const fiFeed = (await t.app.inject({ method: 'GET', url: `/api/suite/feed?date=${TODAY}&tz=Europe/Helsinki`, headers: { authorization: `Bearer ${token}`, 'accept-language': 'fi' } })).json() as {
+      items: { title: string }[];
+    };
+    expect(fiFeed.items.map((i) => i.title)).toContain('Tarkistuslista valmis: Aamun avausrutiini');
+
+    expect((await call(t, 'POST', token, '?tz=Europe/Helsinki', 'en')).statusCode).toBe(200);
+    expect(title()).toBe('Opening procedure');
+    expect(org()).toBe('Example Ltd');
+    // Without Accept-Language: the app's default, English.
+    expect((await call(t, 'POST', token)).statusCode).toBe(200);
+    expect(title()).toBe('Opening procedure');
+
+    // Removing restores the empty name; a name saved in the app is kept.
+    expect((await call(t, 'DELETE', token)).statusCode).toBe(200);
+    expect(org()).toBeUndefined();
+    await call(t, 'POST', token, '', 'fi');
+    const { client: admin } = await signIn(t, person('sub-admin', ADMIN.email, CLIENT_ID, 'admin'));
+    expect((await admin.put('/api/settings', { organizationName: 'Oikea Oy' })).statusCode).toBe(200);
+    await call(t, 'DELETE', token);
+    expect(org()).toBe('Oikea Oy');
+  });
+
+  it('keeps what the background job creates from demo schedules as demo data, and real data apart', async () => {
+    // The app sends no email, reminders or webhooks. Its only background job creates the checklists of schedules
+    // (ChecklistService.generateDue, every ten minutes): for demo schedules they are demo data, nothing else changes.
+    const t = await makeApp(new Date(`${TODAY}T09:00:00`), ssoConfig(true));
+    const admin = await setupAdmin(t.app);
+    const tpl = (await admin.post('/api/templates', { title: 'Real round', items: [{ title: 'Check' }] })).json() as { id: number };
+    expect((await admin.post(`/api/templates/${tpl.id}/schedules`, { frequency: 'daily', startDate: TODAY })).statusCode).toBe(201);
+    expect((await call(t, 'POST', await adminToken())).statusCode).toBe(200);
+    const real = () => t.db.prepare('SELECT id, title, assignee_id, occurrence_date FROM checklists WHERE demo = 0 ORDER BY id').all();
+    const realBefore = real();
+    const demoBefore = demoRows(t);
+    for (const date of ['2026-06-11', '2026-06-12', '2026-06-13']) {
+      t.clock.now = new Date(`${date}T06:00:00`);
+      expect(t.app.ctx.checklists.generateDue()).toBeGreaterThan(1);
+    }
+    // Three days of the real daily schedule, and the demo schedules' checklists marked like them.
+    const realAfter = real() as { occurrence_date: string }[];
+    expect(realAfter.slice(0, realBefore.length)).toEqual(realBefore);
+    expect(realAfter.slice(realBefore.length).map((c) => c.occurrence_date)).toEqual(['2026-06-11', '2026-06-12', '2026-06-13']);
+    expect(demoRows(t)).toBeGreaterThan(demoBefore);
+    const n = (sql: string) => (t.db.prepare(sql).get() as { n: number }).n;
+    expect(n('SELECT COUNT(*) AS n FROM checklists k JOIN schedules s ON s.id = k.schedule_id WHERE k.demo <> s.demo')).toBe(0);
+    expect(n("SELECT COUNT(*) AS n FROM checklists k JOIN users u ON u.id = k.assignee_id WHERE k.demo = 0 AND u.demo = 1")).toBe(0);
+    // Removing the demo data removes them too; the real schedule's checklists stay.
+    expect((await call(t, 'DELETE', await adminToken())).json().demo).toEqual({ present: false, items: 0 });
+    expect(real()).toEqual(realAfter);
+  });
+
+  it('never lets anyone sign in as a demo user', async () => {
+    const t = await makeApp(new Date(`${TODAY}T09:00:00`), ssoConfig(true));
+    const admin = await setupAdmin(t.app);
+    expect((await call(t, 'POST', await adminToken())).statusCode).toBe(200);
+    const maija = t.db.prepare("SELECT id, email FROM users WHERE demo = 1 AND name = 'Maija Virtanen'").get() as { id: number; email: string };
+    expect(maija.email).toBe('maija.virtanen@demo.invalid');
+
+    // Single sign-on: an identity with the demo user's (verified) address is never linked to it.
+    const sso = await signIn(t, person('sub-maija', maija.email, CLIENT_ID, 'manager'));
+    expect(sso.callback.statusCode).toBe(403);
+    expect(sso.session).toBeUndefined();
+    expect((await t.app.inject({ method: 'GET', url: '/api/suite/summary', headers: { authorization: `Bearer ${await provider.sign(person('sub-maija', maija.email, CLIENT_ID, 'manager'))}` } })).statusCode).toBe(403);
+    expect(userRow(t, maija.email)!.oidc_subject).toBeNull();
+    expect(linkIdentity(t.db, { subject: 's', email: maija.email, emailVerified: true, name: 'M', roles: [] }, 'manager', 'en', new Date())).toEqual({ ok: false, reason: 'email_conflict' });
+
+    // Password: none, and even one set by an administrator does not work.
+    const anon = new Client(t.app);
+    expect((await anon.post('/api/auth/login', { email: maija.email, password: 'anything at all' })).statusCode).toBe(401);
+    expect((await admin.patch(`/api/users/${maija.id}`, { password: 'a long enough password' })).statusCode).toBe(200);
+    expect((await anon.post('/api/auth/login', { email: maija.email, password: 'a long enough password' })).statusCode).toBe(401);
+  });
+});
+
 describe('configuration', () => {
   it('leaves single sign-on off and password sign-in on by default', async () => {
     const c = loadConfig({ NODE_ENV: 'test' });
