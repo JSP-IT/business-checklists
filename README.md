@@ -16,7 +16,7 @@ Everything runs on your own server with a single SQLite file. No external AI ser
 
 ![Today view with counts, the employee's own checklists, shared and overdue checklists](docs/screenshots/dashboard.png)
 
-> **Status: v0.6.0.** Moves with all its data to another [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) installation: the suite exports everything the app holds and imports it into the apps of a new installation. Version 0.5.0 added tasks from the other apps of the suite, such as the action items of Meeting Minutes, 0.4.0 the agenda for the suite's calendars and removable demo data, 0.3.0 the suite dashboard's feed and 0.2.0 single sign-on (OpenID Connect). See the [changelog](CHANGELOG.md).
+> **Status: v0.7.0.** Tells the other apps of [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) how the tasks they sent are doing, so Meeting Minutes can show it on its action items and mark them done when the checklist is completed. Version 0.6.0 added moving all the data to another suite installation, 0.5.0 tasks from the other apps of the suite, such as the action items of Meeting Minutes, 0.4.0 the agenda for the suite's calendars and removable demo data, 0.3.0 the suite dashboard's feed and 0.2.0 single sign-on (OpenID Connect). See the [changelog](CHANGELOG.md).
 
 ## Contents
 
@@ -101,7 +101,7 @@ Open <http://localhost:3000>. On the first visit the app asks you to create the 
 The database lives in the `business-checklists-data` volume.
 
 Ready-made images for `linux/amd64` and `linux/arm64` are published with each release as
-`ghcr.io/jsp-it/business-checklists:<version>` (for example `0.6.0`, or `0.6` for the latest 0.6 release).
+`ghcr.io/jsp-it/business-checklists:<version>` (for example `0.7.0`, or `0.7` for the latest 0.7 release).
 
 To try it with sample data instead, load it before creating any account (`--lang fi` loads the Finnish
 version):
@@ -125,7 +125,7 @@ Download `business-checklists-vX.Y.Z.tar.gz` from [Releases](https://github.com/
 check it against `SHA256SUMS`, then:
 
 ```bash
-tar xzf business-checklists-v0.6.0.tar.gz && cd business-checklists-v0.6.0
+tar xzf business-checklists-v0.7.0.tar.gz && cd business-checklists-v0.7.0
 npm ci --omit=dev --workspace=server
 cd server && NODE_ENV=production COOKIE_SECURE=false node dist/index.js
 ```
@@ -348,6 +348,12 @@ Then set `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `PUBLIC_URL` 
   returns the checklist created earlier instead of a second one; deleting the checklist frees the key. Otherwise the
   checklist is like any other: in the lists, the Today view, history, and the suite summary, feed and agenda. The
   app sends no notifications. These endpoints are authenticated like the summary.
+- **Suite task status.** `GET /api/suite/tasks?ids=checklist-981,checklist-982` (1 to 50 ids) tells the app that sent
+  tasks how they are doing: `open`, `done` (completed, with the time) or `cancelled`, with the checklist's current
+  title, address and responsible person. Meeting Minutes uses it to show the status on its action items and to mark
+  an action item done when its checklist is completed. Any role; only the checklists the person may open in the app
+  are in the answer, so an employee is told only about their own and the team's checklists, and a deleted checklist
+  is left out.
 - **Suite export and import.** `GET /api/suite/export` gives everything of the organization's own as one JSON
   document, `GET /api/suite/import` tells whether the app is empty, and `POST /api/suite/import` loads a document
   into an empty app, all or nothing. Administrators only; authenticated like the summary.

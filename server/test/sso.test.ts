@@ -12,6 +12,7 @@ import { hasPassword, NO_PASSWORD, verifyPassword } from '../src/auth/password.t
 import { pickLang } from '../src/auth/sso-messages.ts';
 import { SIGNED_OUT_COOKIE, SSO_AUTO_COOKIE } from '../src/routes/auth.ts';
 import { OIDC_COOKIE } from '../src/routes/sso.ts';
+import { SIGN_IN_LIMIT, SUITE_LIMIT } from '../src/route-limits.ts';
 
 const CLIENT_ID = 'business-checklists';
 const PUBLIC_URL = 'https://checklists.example.test';
@@ -303,6 +304,31 @@ describe('single sign-on', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it('limits the rate of single sign-on per client address', async () => {
+    const start = () => t.app.inject({ method: 'GET', url: '/auth/oidc/login?next=/', remoteAddress: '192.0.2.10' });
+    for (let i = 0; i < SIGN_IN_LIMIT.max; i++) expect((await start()).statusCode).toBe(303);
+    const limited = await start();
+    expect(limited.statusCode).toBe(429);
+    expect(limited.json()).toMatchObject({ error: 'rate_limited' });
+    expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
+    // The callback counts on its own, and another address is not limited.
+    expect((await t.app.inject({ method: 'GET', url: '/auth/oidc/callback?state=x', remoteAddress: '192.0.2.10' })).statusCode).toBe(400);
+    expect((await t.app.inject({ method: 'GET', url: '/auth/oidc/login?next=/', remoteAddress: '192.0.2.11' })).statusCode).toBe(303);
+    // Password sign-in keeps its own limiter of failed attempts and is not counted here.
+    expect((await t.app.inject({ method: 'POST', url: '/api/auth/login', remoteAddress: '192.0.2.10', headers: { 'x-requested-with': 'business-checklists' }, payload: { email: 'nobody@example.com', password: 'not the password' } })).statusCode).toBe(401);
+  });
+
+  it('limits the rate of the suite endpoints per client address', async () => {
+    const tasks = () => t.app.inject({ method: 'GET', url: '/api/suite/tasks?ids=checklist-1', remoteAddress: '192.0.2.20' });
+    for (let i = 0; i < SUITE_LIMIT.max; i++) expect((await tasks()).statusCode).toBe(401);
+    const limited = await tasks();
+    expect(limited.statusCode).toBe(429);
+    expect(limited.json()).toMatchObject({ error: 'rate_limited' });
+    expect(limited.headers['cache-control']).toBe('no-store');
+    // Each route counts on its own.
+    expect((await t.app.inject({ method: 'GET', url: '/api/suite/summary', remoteAddress: '192.0.2.20' })).statusCode).toBe(401);
   });
 });
 
@@ -1329,6 +1355,110 @@ describe('suite tasks', () => {
     expect((await t.app.inject({ method: 'DELETE', url: '/api/suite/demo', headers: { authorization: `Bearer ${await adminToken()}` } })).statusCode).toBe(200);
     expect(count(t)).toBe(before - demoCount);
     expect((t.db.prepare("SELECT COUNT(*) AS n FROM checklists WHERE source_app = 'meeting-minutes'").get() as { n: number }).n).toBe(9);
+  });
+
+  describe('task status', () => {
+    type Status = { id: string; title: string; url: string; assignee: string | null; status: string; doneAt: string | null };
+    const statuses = (t: TestApp, token: string | undefined, query: string) =>
+      t.app.inject({
+        method: 'GET',
+        url: `/api/suite/tasks${query}`,
+        headers: token ? { authorization: `Bearer ${token}` } : {},
+      });
+    const tasksOf = async (t: TestApp, token: string, ids: string[]) => {
+      const res = await statuses(t, token, `?ids=${ids.map(encodeURIComponent).join(',')}`);
+      expect(res.statusCode, res.body).toBe(200);
+      expect(res.headers['cache-control']).toBe('no-store');
+      const body = res.json() as { contract: number; app: string; tasks: Status[] };
+      expect(body.contract).toBe(1);
+      expect(body.app).toBe('business-checklists');
+      return body.tasks;
+    };
+
+    it('answers 404 without single sign-on and checks the bearer token', async () => {
+      const plain = await makeApp();
+      expect((await statuses(plain, 'x', '?ids=checklist-1')).statusCode).toBe(404);
+      const t = await makeApp(new Date(`${TODAY}T09:00:00`), ssoConfig(true));
+      await setupAdmin(t.app);
+      const missing = await statuses(t, undefined, '?ids=checklist-1');
+      expect(missing.statusCode).toBe(401);
+      expect(missing.headers['www-authenticate']).toMatch(/^Bearer/);
+      expect(missing.headers['cache-control']).toBe('no-store');
+      expect((await statuses(t, 'not.a.token', '?ids=checklist-1')).statusCode).toBe(401);
+      expect((await statuses(t, await provider.sign(person('sub-x', 'x@example.com', CLIENT_ID)), '?ids=checklist-1')).statusCode).toBe(403);
+    });
+
+    it('validates the ids', async () => {
+      const t = await makeApp(new Date(`${TODAY}T09:00:00`), ssoConfig(true));
+      await setupAdmin(t.app);
+      const token = await adminToken();
+      const many = Array.from({ length: 51 }, (_, i) => `checklist-${i + 1}`).join(',');
+      for (const query of ['', '?ids=', '?ids=checklist-1,', '?ids=has%20space', `?ids=${'x'.repeat(81)}`, `?ids=${many}`, '?ids=a&ids=b']) {
+        const res = await statuses(t, token, query);
+        expect(res.statusCode, query).toBe(400);
+        expect(typeof res.json().message, query).toBe('string');
+      }
+      // 50 ids, also when repeated ones make the list longer, and ids of another form are simply not found.
+      const fifty = Array.from({ length: 50 }, (_, i) => `checklist-${i + 1}`);
+      expect(await tasksOf(t, token, [...fifty, 'checklist-1', 'checklist-2'])).toEqual([]);
+      expect(await tasksOf(t, token, ['task:7', 'checklist-01', 'checklist-0', 'checklist-99999999999999999999'])).toEqual([]);
+    });
+
+    it('tells the status, completion time and responsible person in the order of the ids', async () => {
+      const t = await makeApp(new Date(`${TODAY}T09:00:00`), ssoConfig(true));
+      const admin = await setupAdmin(t.app);
+      await userClient(t.app, admin, 'employee', 'sara.nieminen@example.com');
+      const token = await adminToken();
+      const create = async (title: string, assignee: string | null = null) => {
+        const res = await send(t, token, { ...TASK, title, assignee });
+        expect(res.statusCode, res.body).toBe(201);
+        return (res.json() as Created).task.id;
+      };
+      const open = await create('Open one', 'sara.nieminen@example.com');
+      const done = await create('Done one');
+      const cancelled = await create('Cancelled one');
+      const deleted = await create('Deleted one');
+
+      const doneId = Number(done.replace('checklist-', ''));
+      const item = ((await admin.get(`/api/checklists/${doneId}`)).json() as { items: { id: number }[] }).items[0]!;
+      expect((await admin.patch(`/api/checklists/${doneId}/items/${item.id}`, { done: true })).statusCode).toBe(200);
+      t.clock.now = new Date(`${TODAY}T10:30:00Z`);
+      expect((await admin.post(`/api/checklists/${doneId}/complete`, { note: '' })).statusCode).toBe(200);
+      expect((await admin.post(`/api/checklists/${cancelled.replace('checklist-', '')}/cancel`, { note: 'Not needed' })).statusCode).toBe(200);
+      expect((await admin.delete(`/api/checklists/${deleted.replace('checklist-', '')}`)).statusCode).toBe(204);
+
+      const tasks = await tasksOf(t, token, [cancelled, deleted, done, open, done]);
+      expect(tasks).toEqual([
+        { id: cancelled, title: 'Cancelled one', url: `${PUBLIC_URL}/checklists/${cancelled.slice(10)}`, assignee: null, status: 'cancelled', doneAt: null },
+        { id: done, title: 'Done one', url: `${PUBLIC_URL}/checklists/${doneId}`, assignee: null, status: 'done', doneAt: `${TODAY}T10:30:00.000Z` },
+        { id: open, title: 'Open one', url: `${PUBLIC_URL}/checklists/${open.slice(10)}`, assignee: 'sara.nieminen@example.com', status: 'open', doneAt: null },
+      ]);
+      for (const task of tasks) expect(task.id).toMatch(/^[A-Za-z0-9_.:-]{1,80}$/);
+
+      // Reopened: open again, without a completion time. A rename in the app shows in the answer.
+      expect((await admin.post(`/api/checklists/${doneId}/reopen`)).statusCode).toBe(200);
+      expect((await admin.patch(`/api/checklists/${doneId}`, { title: 'Renamed' })).statusCode).toBe(200);
+      expect(await tasksOf(t, token, [done])).toEqual([expect.objectContaining({ id: done, title: 'Renamed', status: 'open', doneAt: null })]);
+    });
+
+    it('shows employees only the checklists they may open in the app', async () => {
+      const t = await makeApp(new Date(`${TODAY}T09:00:00`), ssoConfig(true));
+      const admin = await setupAdmin(t.app);
+      await userClient(t.app, admin, 'employee', 'sara.nieminen@example.com');
+      await userClient(t.app, admin, 'employee', 'oskari@example.com');
+      const token = await adminToken();
+      const create = async (assignee: string | null) => ((await send(t, token, { ...TASK, assignee })).json() as Created).task.id;
+      const saras = await create('sara.nieminen@example.com');
+      const oskaris = await create('oskari@example.com');
+      const team = await create(null);
+      const ids = [saras, oskaris, team];
+
+      const sara = await tokenOf('sub-sara', 'sara.nieminen@example.com', 'employee');
+      expect((await tasksOf(t, sara, ids)).map((x) => x.id)).toEqual([saras, team]);
+      const manager = await tokenOf('sub-m', 'manager@example.com', 'manager');
+      expect((await tasksOf(t, manager, ids)).map((x) => x.id)).toEqual(ids);
+      expect((await tasksOf(t, token, ids)).map((x) => x.id)).toEqual(ids);
+    });
   });
 });
 

@@ -249,5 +249,21 @@ export const suiteTaskBody = z.object({
     .transform((s) => s ?? null),
 });
 
+/** The most task ids that GET /api/suite/tasks?ids= takes at once. */
+export const MAX_TASK_IDS = 50;
+
+/**
+ * Query of GET /api/suite/tasks: `ids`, 1 to 50 comma-separated task ids as POST /api/suite/tasks gave them. Repeated
+ * ids count once; the order of their first appearance is kept.
+ */
+export const suiteTaskStatusQuery = z.object({
+  ids: z
+    .string()
+    .max(MAX_TASK_IDS * 82)
+    .transform((s) => [...new Set(s.split(','))])
+    .refine((ids) => ids.every((x) => SUITE_TOKEN.test(x)), 'Expected comma-separated task ids')
+    .refine((ids) => ids.length <= MAX_TASK_IDS, `At most ${MAX_TASK_IDS} ids`),
+});
+
 /** The optional Idempotency-Key header of POST /api/suite/tasks. */
 export const idempotencyKey = z.string().regex(SUITE_TOKEN, 'Invalid Idempotency-Key').optional();

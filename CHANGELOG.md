@@ -6,6 +6,23 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-12
+
+### Added
+
+- `GET /api/suite/tasks?ids=checklist-981,checklist-982`: the status of tasks that other apps of the suite sent
+  (1 to 50 ids, any role): `open`, `done` with the time it was completed, or `cancelled`, with the checklist's
+  current title, address and responsible person. Only checklists the person may open in the app are in the answer,
+  in the order of the ids; deleted ones are left out. Meeting Minutes uses it to show the status of its action items
+  and mark them done.
+
+### Security
+
+- Rate limits on single sign-on (120 requests a minute per client address for starting it and for the callback) and
+  on the JSP-IT Business Suite endpoints (600 a minute per client address and endpoint), answered with 429 and
+  `Retry-After`. Behind a reverse proxy that does not forward the client's address, everyone shares one address, so
+  the limits are sized for a whole organisation. Password sign-in keeps its own limit of failed attempts.
+
 ## [0.6.0] - 2026-12-08
 
 ### Added
@@ -127,7 +144,8 @@ First release.
 - SQLite storage with automatic migrations, Finnish and English sample data (`npm run seed`), Docker image and
   Compose example.
 
-[Unreleased]: https://github.com/JSP-IT/business-checklists/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/JSP-IT/business-checklists/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/JSP-IT/business-checklists/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/JSP-IT/business-checklists/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/JSP-IT/business-checklists/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/JSP-IT/business-checklists/compare/v0.4.0...v0.5.0
