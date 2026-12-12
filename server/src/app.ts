@@ -16,6 +16,7 @@ import { registerChecklistRoutes } from './routes/checklists.ts';
 import { registerTemplateRoutes } from './routes/templates.ts';
 import { registerAdminRoutes } from './routes/admin.ts';
 import { registerSsoRoutes } from './routes/sso.ts';
+import { registerRouteLimits } from './route-limits.ts';
 
 export interface AppDeps {
   config: Config;
@@ -113,6 +114,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   app.get('/api/health', async () => ({ status: 'ok' }));
 
+  await registerRouteLimits(app);
   await registerAuthRoutes(app, ctx);
   await registerTemplateRoutes(app, ctx);
   await registerChecklistRoutes(app, ctx);

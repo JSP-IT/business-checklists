@@ -9,6 +9,7 @@ import { OidcUnavailableError, roleFromToken, safeNext, type Identity } from '..
 import { createSession, SESSION_COOKIE, type SessionUser } from '../auth/sessions.ts';
 import { pickLang, SSO_ERROR_CSS, ssoErrorPage, type SsoError } from '../auth/sso-messages.ts';
 import type { Lang } from '../export/labels.ts';
+import { SIGN_IN_LIMIT, SUITE_LIMIT } from '../route-limits.ts';
 import { serverTimeZone } from '../services/dates.ts';
 import { addDemo, demoStatus, removeDemo } from '../services/suite-demo.ts';
 import { exportDocument, IMPORT_BODY_LIMIT, ImportRefused, importDocument, importStatus } from '../services/suite-export.ts';
@@ -54,10 +55,14 @@ export async function registerSsoRoutes(app: FastifyInstance, ctx: AppContext): 
       .send(ssoErrorPage(error, pickLang(req.headers['accept-language']), APP_NAME));
   };
 
+  // Rate limits of the routes that check a sign-in or an access token (see route-limits.ts).
+  const signIn = { config: { rateLimit: SIGN_IN_LIMIT } };
+  const suite = { config: { rateLimit: SUITE_LIMIT } };
+
   app.get('/auth/oidc/error.css', async (_req, reply) => reply.type('text/css; charset=utf-8').send(SSO_ERROR_CSS));
 
   /** Starts single sign-on: the authorization code flow with PKCE, state and nonce. */
-  app.get('/auth/oidc/login', async (req, reply) => {
+  app.get('/auth/oidc/login', signIn, async (req, reply) => {
     const oidc = requireOidc();
     const pending = ctx.pendingLogins.begin(safeNext((req.query as { next?: unknown }).next));
     if (!pending) return errorPage(req, reply, 503, 'unavailable');
@@ -75,7 +80,7 @@ export async function registerSsoRoutes(app: FastifyInstance, ctx: AppContext): 
   });
 
   /** Finishes single sign-on and starts a normal session for the linked user. */
-  app.get('/auth/oidc/callback', async (req, reply) => {
+  app.get('/auth/oidc/callback', signIn, async (req, reply) => {
     const oidc = requireOidc();
     const cookies = [oidcCookie('', secure, 0)];
     const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?') + 1) : '';
@@ -146,14 +151,14 @@ export async function registerSsoRoutes(app: FastifyInstance, ctx: AppContext): 
   };
 
   /** Numbers for the JSP-IT Business Suite dashboard, for a bearer access token of the provider. */
-  app.get('/api/suite/summary', async (req, reply) => {
+  app.get('/api/suite/summary', suite, async (req, reply) => {
     const person = await suitePerson(req, reply);
     if (!person) return reply;
     return { contract: 1, app: APP_ID, items: suiteSummaryItems(ctx, person.user, person.lang, ctx.config.publicUrl ?? '') };
   });
 
   /** The person's day for the JSP-IT Business Suite dashboard's feed: `?date=YYYY-MM-DD&tz=<IANA zone>`, both optional. */
-  app.get('/api/suite/feed', async (req, reply) => {
+  app.get('/api/suite/feed', suite, async (req, reply) => {
     const person = await suitePerson(req, reply);
     if (!person) return reply;
     const q = parse(suiteFeedQuery, req.query);
@@ -168,7 +173,7 @@ export async function registerSsoRoutes(app: FastifyInstance, ctx: AppContext): 
   });
 
   /** The person's agenda for the suite's calendars: `?from=YYYY-MM-DD&to=YYYY-MM-DD` (at most 92 days) `&tz=<zone>`. */
-  app.get('/api/suite/agenda', async (req, reply) => {
+  app.get('/api/suite/agenda', suite, async (req, reply) => {
     const person = await suitePerson(req, reply);
     if (!person) return reply;
     const q = parse(suiteAgendaQuery, req.query);
@@ -196,14 +201,14 @@ export async function registerSsoRoutes(app: FastifyInstance, ctx: AppContext): 
   };
   const demoAdmin = (req: FastifyRequest, reply: FastifyReply) => suiteAdmin(req, reply, 'Only administrators can change the demo data');
 
-  app.get('/api/suite/demo', async (req, reply) => {
+  app.get('/api/suite/demo', suite, async (req, reply) => {
     const person = await suitePerson(req, reply);
     if (!person) return reply;
     return demoAnswer(demoStatus(ctx.db));
   });
 
   /** Adds a fresh set of demo data, in the Accept-Language language, dated relative to today in `?tz=<zone>`. */
-  app.post('/api/suite/demo', async (req, reply) => {
+  app.post('/api/suite/demo', suite, async (req, reply) => {
     const person = await demoAdmin(req, reply);
     if (!person) return reply;
     const q = parse(suiteDemoQuery, req.query);
@@ -211,7 +216,7 @@ export async function registerSsoRoutes(app: FastifyInstance, ctx: AppContext): 
   });
 
   /** Removes the demo data and nothing else. */
-  app.delete('/api/suite/demo', async (req, reply) => {
+  app.delete('/api/suite/demo', suite, async (req, reply) => {
     const person = await demoAdmin(req, reply);
     if (!person) return reply;
     return demoAnswer(removeDemo(ctx.db));
@@ -221,7 +226,7 @@ export async function registerSsoRoutes(app: FastifyInstance, ctx: AppContext): 
    * Where other apps of the suite can send a task: a new one-off checklist. Every role can start checklists in the
    * app, so everyone with a role gets it.
    */
-  app.get('/api/suite/tasks/targets', async (req, reply) => {
+  app.get('/api/suite/tasks/targets', suite, async (req, reply) => {
     const person = await suitePerson(req, reply);
     if (!person) return reply;
     return { contract: 1, app: APP_ID, name: APP_NAME, targets: suiteTaskTargets(person.lang) };
@@ -231,7 +236,7 @@ export async function registerSsoRoutes(app: FastifyInstance, ctx: AppContext): 
    * Creates a task from another app of the suite as a one-off checklist with one item, assigned like the app's own
    * "Start a checklist". The same Idempotency-Key from the same person returns the checklist created earlier (200).
    */
-  app.post('/api/suite/tasks', async (req, reply) => {
+  app.post('/api/suite/tasks', suite, async (req, reply) => {
     const person = await suitePerson(req, reply);
     if (!person) return reply;
     const header = req.headers['idempotency-key'];
@@ -246,7 +251,7 @@ export async function registerSsoRoutes(app: FastifyInstance, ctx: AppContext): 
    * How the tasks that another app created are doing: `?ids=checklist-1,checklist-2` (1 to 50). Any role; only the
    * checklists that exist and that the person may open are in the answer, in the order of the ids.
    */
-  app.get('/api/suite/tasks', async (req, reply) => {
+  app.get('/api/suite/tasks', suite, async (req, reply) => {
     const person = await suitePerson(req, reply);
     if (!person) return reply;
     const { ids } = parse(suiteTaskStatusQuery, req.query);
@@ -254,14 +259,14 @@ export async function registerSsoRoutes(app: FastifyInstance, ctx: AppContext): 
   });
 
   /** Everything of the organization's own, for moving it to another suite installation (administrators). */
-  app.get('/api/suite/export', async (req, reply) => {
+  app.get('/api/suite/export', suite, async (req, reply) => {
     const person = await suiteAdmin(req, reply, 'Only administrators can export the data');
     if (!person) return reply;
     return exportDocument(ctx);
   });
 
   /** Whether the app can take an import: it has no own records (demo data does not count). Administrators. */
-  app.get('/api/suite/import', async (req, reply) => {
+  app.get('/api/suite/import', suite, async (req, reply) => {
     const person = await suiteAdmin(req, reply, 'Only administrators can import data');
     if (!person) return reply;
     return importStatus(ctx.db);
@@ -275,6 +280,7 @@ export async function registerSsoRoutes(app: FastifyInstance, ctx: AppContext): 
   app.post(
     '/api/suite/import',
     {
+      ...suite,
       bodyLimit: IMPORT_BODY_LIMIT,
       onRequest: async (req, reply) => {
         if (!(await suiteAdmin(req, reply, 'Only administrators can import data'))) return reply;

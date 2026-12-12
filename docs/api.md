@@ -23,7 +23,7 @@ Errors are JSON: `{ "error": "<code>", "message": "<text>" }`.
 | 403 | `csrf`, `forbidden` | Missing CSRF header, or the role is not sufficient |
 | 404 | `not_found` | No such object, or the user may not see it |
 | 409 | see below | The request conflicts with the current state |
-| 429 | `rate_limited` | Too many failed sign-ins; try again later |
+| 429 | `rate_limited` | Too many failed sign-ins, or too many requests to single sign-on (120 a minute per client address for `/auth/oidc/login` and for `/auth/oidc/callback`) or to a suite endpoint (600 a minute per client address and endpoint); try again later. The response has `Retry-After`. |
 
 Conflict codes: `required_items_open` (complete every required item first), `not_open` (the checklist is completed
 or cancelled), `already_open`, `template_archived`, `unknown_user` (the responsible person is not an active user),

@@ -16,6 +16,13 @@ All notable changes to this project are documented in this file. The format is b
   in the order of the ids; deleted ones are left out. Meeting Minutes uses it to show the status of its action items
   and mark them done.
 
+### Security
+
+- Rate limits on single sign-on (120 requests a minute per client address for starting it and for the callback) and
+  on the JSP-IT Business Suite endpoints (600 a minute per client address and endpoint), answered with 429 and
+  `Retry-After`. Behind a reverse proxy that does not forward the client's address, everyone shares one address, so
+  the limits are sized for a whole organisation. Password sign-in keeps its own limit of failed attempts.
+
 ## [0.6.0] - 2026-12-08
 
 ### Added

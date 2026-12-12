@@ -12,6 +12,7 @@ import { hasPassword, NO_PASSWORD, verifyPassword } from '../src/auth/password.t
 import { pickLang } from '../src/auth/sso-messages.ts';
 import { SIGNED_OUT_COOKIE, SSO_AUTO_COOKIE } from '../src/routes/auth.ts';
 import { OIDC_COOKIE } from '../src/routes/sso.ts';
+import { SIGN_IN_LIMIT, SUITE_LIMIT } from '../src/route-limits.ts';
 
 const CLIENT_ID = 'business-checklists';
 const PUBLIC_URL = 'https://checklists.example.test';
@@ -303,6 +304,31 @@ describe('single sign-on', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it('limits the rate of single sign-on per client address', async () => {
+    const start = () => t.app.inject({ method: 'GET', url: '/auth/oidc/login?next=/', remoteAddress: '192.0.2.10' });
+    for (let i = 0; i < SIGN_IN_LIMIT.max; i++) expect((await start()).statusCode).toBe(303);
+    const limited = await start();
+    expect(limited.statusCode).toBe(429);
+    expect(limited.json()).toMatchObject({ error: 'rate_limited' });
+    expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
+    // The callback counts on its own, and another address is not limited.
+    expect((await t.app.inject({ method: 'GET', url: '/auth/oidc/callback?state=x', remoteAddress: '192.0.2.10' })).statusCode).toBe(400);
+    expect((await t.app.inject({ method: 'GET', url: '/auth/oidc/login?next=/', remoteAddress: '192.0.2.11' })).statusCode).toBe(303);
+    // Password sign-in keeps its own limiter of failed attempts and is not counted here.
+    expect((await t.app.inject({ method: 'POST', url: '/api/auth/login', remoteAddress: '192.0.2.10', headers: { 'x-requested-with': 'business-checklists' }, payload: { email: 'nobody@example.com', password: 'not the password' } })).statusCode).toBe(401);
+  });
+
+  it('limits the rate of the suite endpoints per client address', async () => {
+    const tasks = () => t.app.inject({ method: 'GET', url: '/api/suite/tasks?ids=checklist-1', remoteAddress: '192.0.2.20' });
+    for (let i = 0; i < SUITE_LIMIT.max; i++) expect((await tasks()).statusCode).toBe(401);
+    const limited = await tasks();
+    expect(limited.statusCode).toBe(429);
+    expect(limited.json()).toMatchObject({ error: 'rate_limited' });
+    expect(limited.headers['cache-control']).toBe('no-store');
+    // Each route counts on its own.
+    expect((await t.app.inject({ method: 'GET', url: '/api/suite/summary', remoteAddress: '192.0.2.20' })).statusCode).toBe(401);
   });
 });
 
