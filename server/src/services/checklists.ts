@@ -897,6 +897,31 @@ export class ChecklistService {
     });
   }
 
+  /**
+   * The checklists with these ids that exist and that the actor may open, as in get(): their title, status, when they
+   * were completed and the responsible person's email. Ids that are missing or outside the actor's scope are left out.
+   */
+  statuses(
+    ids: number[],
+    actor: Actor,
+  ): { id: number; title: string; status: ChecklistStatus; completedAt: string | null; assigneeEmail: string | null }[] {
+    if (ids.length === 0) return [];
+    const scope = this.scope(actor);
+    return this.db
+      .prepare(
+        `SELECT k.id, k.title, k.status, k.completed_at AS completedAt, u.email AS assigneeEmail
+           FROM checklists k LEFT JOIN users u ON u.id = k.assignee_id
+          WHERE k.id IN (SELECT value FROM json_each(?)) AND ${scope.sql}`,
+      )
+      .all(JSON.stringify(ids), ...scope.params) as unknown as {
+      id: number;
+      title: string;
+      status: ChecklistStatus;
+      completedAt: string | null;
+      assigneeEmail: string | null;
+    }[];
+  }
+
   /** The checklist that a person created with an idempotency key, if it still exists. */
   bySuiteKey(userId: number, key: string): number | null {
     const row = this.db.prepare('SELECT id FROM checklists WHERE created_by = ? AND suite_key = ?').get(userId, key) as { id: number } | undefined;

@@ -14,8 +14,8 @@ import { addDemo, demoStatus, removeDemo } from '../services/suite-demo.ts';
 import { exportDocument, IMPORT_BODY_LIMIT, ImportRefused, importDocument, importStatus } from '../services/suite-export.ts';
 import { suiteAgendaItems, suiteFeedItems } from '../services/suite-feed.ts';
 import { APP_ID, APP_NAME, suiteSummaryItems } from '../services/suite-summary.ts';
-import { createSuiteTask, NEW_TARGET, suiteTaskTargets } from '../services/suite-tasks.ts';
-import { idempotencyKey, suiteAgendaQuery, suiteDemoQuery, suiteFeedQuery, suiteTaskBody } from '../validation.ts';
+import { createSuiteTask, NEW_TARGET, suiteTaskStatuses, suiteTaskTargets } from '../services/suite-tasks.ts';
+import { idempotencyKey, suiteAgendaQuery, suiteDemoQuery, suiteFeedQuery, suiteTaskBody, suiteTaskStatusQuery } from '../validation.ts';
 
 /**
  * Holds the state of a pending sign-in in the browser. The provider's callback is a cross-site navigation, so this
@@ -240,6 +240,17 @@ export async function registerSsoRoutes(app: FastifyInstance, ctx: AppContext): 
     if (body.target !== NEW_TARGET) throw new HttpError(404, 'Unknown target', 'unknown_target');
     const { status, task } = createSuiteTask(ctx, person.user, body, key);
     return reply.status(status).send({ contract: 1, app: APP_ID, task });
+  });
+
+  /**
+   * How the tasks that another app created are doing: `?ids=checklist-1,checklist-2` (1 to 50). Any role; only the
+   * checklists that exist and that the person may open are in the answer, in the order of the ids.
+   */
+  app.get('/api/suite/tasks', async (req, reply) => {
+    const person = await suitePerson(req, reply);
+    if (!person) return reply;
+    const { ids } = parse(suiteTaskStatusQuery, req.query);
+    return { contract: 1, app: APP_ID, tasks: suiteTaskStatuses(ctx, person.user, ids) };
   });
 
   /** Everything of the organization's own, for moving it to another suite installation (administrators). */

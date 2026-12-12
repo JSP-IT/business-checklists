@@ -89,6 +89,46 @@ function answer(ctx: AppContext, id: number, status: 200 | 201, asked: string | 
   };
 }
 
+/** How a task is doing, for the caller that created it: open, done (completed) or cancelled (it will not be done). */
+export type TaskStatus = 'open' | 'done' | 'cancelled';
+
+export interface TaskState {
+  id: string;
+  title: string;
+  url: string;
+  assignee: string | null;
+  status: TaskStatus;
+  /** When the checklist was completed (UTC), or null unless it is done. */
+  doneAt: string | null;
+}
+
+const TASK_ID = /^checklist-([1-9]\d{0,15})$/;
+
+/**
+ * The status of the tasks `ids` (as POST /api/suite/tasks gave them), in the order of `ids`: the checklists that
+ * exist and that the person may open in the app (managers and administrators every checklist, employees their own
+ * and the team's). Other ids, also ones of another form, are left out.
+ */
+export function suiteTaskStatuses(ctx: AppContext, user: SessionUser, ids: string[]): TaskState[] {
+  const wanted = ids.map((id) => Number(TASK_ID.exec(id)?.[1] ?? 0)).filter((n) => n > 0 && Number.isSafeInteger(n));
+  const found = new Map(ctx.checklists.statuses(wanted, user).map((r) => [r.id, r]));
+  const out: TaskState[] = [];
+  for (const n of wanted) {
+    const r = found.get(n);
+    if (!r) continue;
+    const status: TaskStatus = r.status === 'completed' ? 'done' : r.status === 'cancelled' ? 'cancelled' : 'open';
+    out.push({
+      id: `checklist-${n}`,
+      title: r.title,
+      url: `${ctx.config.publicUrl ?? ''}/checklists/${n}`,
+      assignee: r.assigneeEmail,
+      status,
+      doneAt: status === 'done' ? r.completedAt : null,
+    });
+  }
+  return out;
+}
+
 /**
  * Creates a one-off checklist with one item from a task, or returns the one the same person created earlier with
  * the same idempotency key. Due today (in the app's time zone) when the task has no due date. The target must have

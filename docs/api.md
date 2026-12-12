@@ -278,6 +278,43 @@ Response `201` (`200` for a repeated key):
 `assignment` tells which: `assignee` (the person named), `caller` (the person behind the token) or `unassigned`. For
 a repeated key the answer describes the checklist as it is now, with its current title and responsible person.
 
+### Task status
+
+The app that sent tasks asks how they are doing (a pull model), for example Meeting Minutes, which shows the status
+on its action items and marks an action item done when its checklist is completed.
+
+```
+GET /api/suite/tasks?ids=checklist-981,checklist-982
+Authorization: Bearer <access token>
+```
+
+```json
+{
+  "contract": 1,
+  "app": "business-checklists",
+  "tasks": [
+    {
+      "id": "checklist-981",
+      "title": "Order the year-end inventory list",
+      "url": "https://checklists.example.com/checklists/981",
+      "assignee": "sara.nieminen@example.com",
+      "status": "done",
+      "doneAt": "2026-12-14T13:20:00.000Z"
+    }
+  ]
+}
+```
+
+- Any role. `ids` are 1 to 50 task ids as `POST /api/suite/tasks` gave them, separated by commas; repeated ids count
+  once. A missing, empty or invalid list (an id outside `^[A-Za-z0-9_.:-]{1,80}$`), or more than 50 ids, gives `400`
+  with `error: "validation"`.
+- The answer has, in the order of `ids`, the checklists that exist and that the person may open in the app: managers
+  and administrators every checklist, employees their own and the team's. A deleted checklist, one the person may
+  not open and an id of another form are left out.
+- `status` is `open`, `done` (the checklist was completed) or `cancelled`. `doneAt` is when the checklist was
+  completed (UTC), or `null` unless `status` is `done`; a reopened checklist is `open` again. `title`, `url` and
+  `assignee` are as in the `POST` answer, as the checklist is now.
+
 ## JSP-IT Business Suite export and import
 
 The suite moves an organization's data from one installation to another (for example from a hosted suite to its own
