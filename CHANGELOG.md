@@ -6,6 +6,13 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-13
+
+### Changed
+
+- Updated runtime libraries: jose 6.3.1 (server), lucide-react 1.89.0 and react-router 8.5.4 (web client). No visible changes.
+- Development tools: typescript-eslint 8.75.0 and Vite 8.4.2.
+
 ## [0.8.0] - 2026-12-13
 
 ### Added
@@ -170,7 +177,8 @@ First release.
 - SQLite storage with automatic migrations, Finnish and English sample data (`npm run seed`), Docker image and
   Compose example.
 
-[Unreleased]: https://github.com/JSP-IT/business-checklists/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/JSP-IT/business-checklists/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/JSP-IT/business-checklists/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/JSP-IT/business-checklists/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/JSP-IT/business-checklists/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/JSP-IT/business-checklists/compare/v0.5.1...v0.6.0

@@ -16,7 +16,7 @@ Everything runs on your own server with a single SQLite file. No external AI ser
 
 ![Today view with counts, the employee's own checklists, shared and overdue checklists](docs/screenshots/dashboard.png)
 
-> **Status: v0.8.0.** Tells the [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) dashboard's notification bell about checklists given to the person, their checklists due today or late and comments on them, and shows the suite's bell and the administrators' messages in the app. Version 0.7.0 added telling the other apps of the suite how the tasks they sent are doing, 0.6.0 moving all the data to another suite installation, 0.5.0 tasks from the other apps of the suite, such as the action items of Meeting Minutes, 0.4.0 the agenda for the suite's calendars and removable demo data, 0.3.0 the suite dashboard's feed and 0.2.0 single sign-on (OpenID Connect). See the [changelog](CHANGELOG.md).
+> **Status: v0.8.1.** Tells the [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) dashboard's notification bell about checklists given to the person, their checklists due today or late and comments on them, and shows the suite's bell and the administrators' messages in the app. Version 0.7.0 added telling the other apps of the suite how the tasks they sent are doing, 0.6.0 moving all the data to another suite installation, 0.5.0 tasks from the other apps of the suite, such as the action items of Meeting Minutes, 0.4.0 the agenda for the suite's calendars and removable demo data, 0.3.0 the suite dashboard's feed and 0.2.0 single sign-on (OpenID Connect). See the [changelog](CHANGELOG.md).
 
 ## Contents
 
@@ -102,7 +102,7 @@ Open <http://localhost:3000>. On the first visit the app asks you to create the 
 The database lives in the `business-checklists-data` volume.
 
 Ready-made images for `linux/amd64` and `linux/arm64` are published with each release as
-`ghcr.io/jsp-it/business-checklists:<version>` (for example `0.8.0`, or `0.8` for the latest 0.8 release).
+`ghcr.io/jsp-it/business-checklists:<version>` (for example `0.8.1`, or `0.8` for the latest 0.8 release).
 
 To try it with sample data instead, load it before creating any account (`--lang fi` loads the Finnish
 version):
@@ -126,7 +126,7 @@ Download `business-checklists-vX.Y.Z.tar.gz` from [Releases](https://github.com/
 check it against `SHA256SUMS`, then:
 
 ```bash
-tar xzf business-checklists-v0.8.0.tar.gz && cd business-checklists-v0.8.0
+tar xzf business-checklists-v0.8.1.tar.gz && cd business-checklists-v0.8.1
 npm ci --omit=dev --workspace=server
 cd server && NODE_ENV=production COOKIE_SECURE=false node dist/index.js
 ```
