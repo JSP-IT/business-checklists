@@ -25,6 +25,11 @@ export interface Config {
   localLogin: boolean;
   /** Address of the JSP-IT Business Suite dashboard, linked from the app; null hides the link. */
   suiteUrl: string | null;
+  /**
+   * The dashboard's address for calls from this server (the suite bar): SUITE_INTERNAL_URL, else SUITE_URL. Null
+   * without SUITE_URL or single sign-on, as the calls use the person's own access token.
+   */
+  suiteInternalUrl: string | null;
 }
 
 export interface OidcConfig {
@@ -87,10 +92,11 @@ function secret(env: NodeJS.ProcessEnv, name: string, errors: string[]): string 
 }
 
 /** Single sign-on settings of the JSP-IT Business Suite integration contract (version 1). */
-function loadSso(env: NodeJS.ProcessEnv): Pick<Config, 'publicUrl' | 'oidc' | 'localLogin' | 'suiteUrl'> {
+function loadSso(env: NodeJS.ProcessEnv): Pick<Config, 'publicUrl' | 'oidc' | 'localLogin' | 'suiteUrl' | 'suiteInternalUrl'> {
   const errors: string[] = [];
   const publicUrl = baseUrl('PUBLIC_URL', env.PUBLIC_URL, errors);
   const suiteUrl = baseUrl('SUITE_URL', env.SUITE_URL, errors);
+  const suiteInternalUrl = baseUrl('SUITE_INTERNAL_URL', env.SUITE_INTERNAL_URL, errors);
   const issuer = baseUrl('OIDC_ISSUER', env.OIDC_ISSUER, errors);
   const clientSecret = secret(env, 'OIDC_CLIENT_SECRET', errors);
   const localLogin = bool(env.AUTH_LOCAL_LOGIN, true);
@@ -110,7 +116,13 @@ function loadSso(env: NodeJS.ProcessEnv): Pick<Config, 'publicUrl' | 'oidc' | 'l
     errors.push('AUTH_LOCAL_LOGIN=false needs single sign-on: set OIDC_ISSUER');
   }
   if (errors.length) throw new Error(`Invalid configuration: ${errors.join('; ')}`);
-  return { publicUrl, oidc, localLogin: localLogin || !oidc, suiteUrl };
+  return {
+    publicUrl,
+    oidc,
+    localLogin: localLogin || !oidc,
+    suiteUrl,
+    suiteInternalUrl: oidc && suiteUrl ? (suiteInternalUrl ?? suiteUrl) : null,
+  };
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {

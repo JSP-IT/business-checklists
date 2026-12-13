@@ -1105,6 +1105,53 @@ export class ChecklistService {
     return this.summaries(actor, "k.status = 'completed' AND k.completed_at >= ? AND k.completed_at < ?", 'k.completed_at, k.id', limit, from, to);
   }
 
+  /**
+   * For the JSP-IT Business Suite notifications of the person `userId`, at most `limit` of each:
+   *
+   * - assigned: open checklists of the person that someone else created (by hand or as a task from another app), made
+   *   from `since` (a UTC timestamp) on;
+   * - due: open checklists of the person due from `dueFrom` to `today` (dates, inclusive);
+   * - comments: comments by others, made from `since` on, on checklists the person is responsible for.
+   */
+  suiteNotifications(
+    userId: number,
+    range: { since: string; until: string; dueFrom: string; today: string },
+    limit: number,
+  ): {
+    assigned: { id: number; title: string; dueDate: string; createdAt: string; createdByName: string | null }[];
+    due: { id: number; title: string; dueDate: string; itemCount: number; doneCount: number }[];
+    comments: { id: number; checklistId: number; title: string; authorName: string; body: string; createdAt: string }[];
+  } {
+    const assigned = this.db
+      .prepare(
+        `SELECT k.id, k.title, k.due_date AS dueDate, k.created_at AS createdAt, cb.name AS createdByName
+           FROM checklists k LEFT JOIN users cb ON cb.id = k.created_by
+          WHERE k.assignee_id = ? AND k.status = 'open' AND k.created_by IS NOT NULL AND k.created_by <> k.assignee_id
+            AND k.created_at >= ? AND k.created_at <= ?
+          ORDER BY k.created_at DESC, k.id DESC LIMIT ?`,
+      )
+      .all(userId, range.since, range.until, limit) as unknown as ReturnType<ChecklistService['suiteNotifications']>['assigned'];
+    const due = this.db
+      .prepare(
+        `SELECT k.id, k.title, k.due_date AS dueDate,
+                (SELECT COUNT(*) FROM checklist_items i WHERE i.checklist_id = k.id) AS itemCount,
+                (SELECT COUNT(*) FROM checklist_items i WHERE i.checklist_id = k.id AND i.done = 1) AS doneCount
+           FROM checklists k
+          WHERE k.assignee_id = ? AND k.status = 'open' AND k.due_date >= ? AND k.due_date <= ?
+          ORDER BY k.due_date DESC, k.id DESC LIMIT ?`,
+      )
+      .all(userId, range.dueFrom, range.today, limit) as unknown as ReturnType<ChecklistService['suiteNotifications']>['due'];
+    const comments = this.db
+      .prepare(
+        `SELECT c.id, c.checklist_id AS checklistId, k.title, c.author_name AS authorName, c.body, c.created_at AS createdAt
+           FROM comments c JOIN checklists k ON k.id = c.checklist_id
+          WHERE k.assignee_id = ? AND (c.user_id IS NULL OR c.user_id <> ?) AND c.created_at >= ? AND c.created_at <= ?
+          ORDER BY c.created_at DESC, c.id DESC LIMIT ?`,
+      )
+      .all(userId, userId, range.since, range.until, limit) as unknown as ReturnType<ChecklistService['suiteNotifications']>['comments'];
+    return { assigned, due, comments };
+  }
+
   dashboard(actor: Actor) {
     const today = this.today();
     const scope = this.scope(actor);

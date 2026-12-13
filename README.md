@@ -16,7 +16,7 @@ Everything runs on your own server with a single SQLite file. No external AI ser
 
 ![Today view with counts, the employee's own checklists, shared and overdue checklists](docs/screenshots/dashboard.png)
 
-> **Status: v0.7.0.** Tells the other apps of [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) how the tasks they sent are doing, so Meeting Minutes can show it on its action items and mark them done when the checklist is completed. Version 0.6.0 added moving all the data to another suite installation, 0.5.0 tasks from the other apps of the suite, such as the action items of Meeting Minutes, 0.4.0 the agenda for the suite's calendars and removable demo data, 0.3.0 the suite dashboard's feed and 0.2.0 single sign-on (OpenID Connect). See the [changelog](CHANGELOG.md).
+> **Status: v0.8.0.** Tells the [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) dashboard's notification bell about checklists given to the person, their checklists due today or late and comments on them, and shows the suite's bell and the administrators' messages in the app. Version 0.7.0 added telling the other apps of the suite how the tasks they sent are doing, 0.6.0 moving all the data to another suite installation, 0.5.0 tasks from the other apps of the suite, such as the action items of Meeting Minutes, 0.4.0 the agenda for the suite's calendars and removable demo data, 0.3.0 the suite dashboard's feed and 0.2.0 single sign-on (OpenID Connect). See the [changelog](CHANGELOG.md).
 
 ## Contents
 
@@ -66,7 +66,8 @@ Everything runs on your own server with a single SQLite file. No external AI ser
 - **Security**: sign-in with scrypt-hashed passwords, three roles, CSRF protection, strict Content-Security-Policy,
   input validation on every endpoint. See [Security](#security).
 - **Single sign-on**: optional sign-in through an OpenID Connect provider such as Keycloak, and a summary, the
-  day's checklists, an agenda, removable demo data, tasks from the other apps and moving to another installation for
+  day's checklists, an agenda, removable demo data, tasks from the other apps, the suite's notification bell and
+  administrators' messages, and moving to another installation for
   [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite). See
   [Single sign-on and JSP-IT Business Suite](#single-sign-on-and-jsp-it-business-suite).
 
@@ -101,7 +102,7 @@ Open <http://localhost:3000>. On the first visit the app asks you to create the 
 The database lives in the `business-checklists-data` volume.
 
 Ready-made images for `linux/amd64` and `linux/arm64` are published with each release as
-`ghcr.io/jsp-it/business-checklists:<version>` (for example `0.7.0`, or `0.7` for the latest 0.7 release).
+`ghcr.io/jsp-it/business-checklists:<version>` (for example `0.8.0`, or `0.8` for the latest 0.8 release).
 
 To try it with sample data instead, load it before creating any account (`--lang fi` loads the Finnish
 version):
@@ -125,7 +126,7 @@ Download `business-checklists-vX.Y.Z.tar.gz` from [Releases](https://github.com/
 check it against `SHA256SUMS`, then:
 
 ```bash
-tar xzf business-checklists-v0.7.0.tar.gz && cd business-checklists-v0.7.0
+tar xzf business-checklists-v0.8.0.tar.gz && cd business-checklists-v0.8.0
 npm ci --omit=dev --workspace=server
 cd server && NODE_ENV=production COOKIE_SECURE=false node dist/index.js
 ```
@@ -258,7 +259,8 @@ All settings are environment variables; see [.env.example](.env.example).
 | `OIDC_CLIENT_SECRET` | – | The client secret (or `OIDC_CLIENT_SECRET_FILE`, a file that holds it). |
 | `OIDC_PROVIDER_NAME` | – | Name on the sign-in button, for example `JSP-IT Business Suite`. |
 | `AUTH_LOCAL_LOGIN` | `true` | `false` turns off password sign-in, the first-run setup page and user and password management when single sign-on is on. |
-| `SUITE_URL` | – | Address of the JSP-IT Business Suite dashboard, linked from the navigation. |
+| `SUITE_URL` | – | Address of the JSP-IT Business Suite dashboard, linked from the navigation. With single sign-on it also turns on the [suite bar](#notifications-and-messages-in-the-suite) (the bell and the administrators' messages). |
+| `SUITE_INTERNAL_URL` | `SUITE_URL` | The dashboard's address for calls from this server (the suite bar), for example `http://portal:8080` inside the suite's network. |
 
 Administrators set the **organization name** shown on PDF exports under *Settings*; managers maintain the
 categories there.
@@ -285,7 +287,8 @@ someone else are not visible to employees at all.
 The app can sign people in through an OpenID Connect provider such as Keycloak, Microsoft Entra ID or any other
 standard provider. In [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) this is set up for you:
 one sign-in for all the suite's apps, the suite dashboard shows the app's numbers and the person's checklists for
-the day, the suite's calendars show their checklist deadlines, other apps such as Meeting Minutes send tasks here
+the day, the dashboard's bell tells them about checklists that need them, the suite's calendars show their checklist
+deadlines, the app shows the suite's bell and the administrators' messages, other apps such as Meeting Minutes send tasks here
 as checklists, an administrator can fill the app with demo data and remove it again, and the suite moves the app's
 data to another installation.
 
@@ -315,6 +318,11 @@ Then set `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `PUBLIC_URL` 
   checklists due today, the person's own open checklists and shared open checklists, counted with the person's own
   permissions, each linking to the filtered checklist list. It accepts only the provider's access tokens whose
   audience includes the app's client.
+- **Suite notifications.** `GET /api/suite/notifications?since=<RFC 3339 time>` gives the suite dashboard's bell the
+  person's own notifications since `since` (default 30 days back), at most 100, newest first: open checklists that
+  someone else gave the person, the person's open checklists due today and those that are late, and comments by
+  others on checklists the person is responsible for. It is authenticated like the summary, for every role. See
+  [Notifications and messages](#notifications-and-messages-in-the-suite).
 - **Suite feed.** `GET /api/suite/feed?date=YYYY-MM-DD&tz=<IANA zone>` gives the suite dashboard's "Today" feed the
   person's own and shared open checklists due on the day, and the checklists the person can see that were completed
   during the day (up to now), with who completed them. Without `date` and `tz` the day is today in the server's time
@@ -346,8 +354,8 @@ Then set `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `PUBLIC_URL` 
   checklist shows where it came from, for example "From Meeting Minutes: Weekly meeting 7.12.2026" with a link
   ("Sovelluksesta Meeting Minutes: ..." in Finnish), also on its PDF. The same `Idempotency-Key` from the same person
   returns the checklist created earlier instead of a second one; deleting the checklist frees the key. Otherwise the
-  checklist is like any other: in the lists, the Today view, history, and the suite summary, feed and agenda. The
-  app sends no notifications. These endpoints are authenticated like the summary.
+  checklist is like any other: in the lists, the Today view, history, and the suite summary, feed, agenda and
+  notifications. The app sends no emails. These endpoints are authenticated like the summary.
 - **Suite task status.** `GET /api/suite/tasks?ids=checklist-981,checklist-982` (1 to 50 ids) tells the app that sent
   tasks how they are doing: `open`, `done` (completed, with the time) or `cancelled`, with the checklist's current
   title, address and responsible person. Meeting Minutes uses it to show the status on its action items and to mark
@@ -360,6 +368,39 @@ Then set `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `PUBLIC_URL` 
 
 See the suite's [integration contract](https://github.com/JSP-IT/jsp-business-suite/blob/main/docs/integration.md)
 and the [API reference](docs/api.md#jsp-it-business-suite-tasks).
+
+### Notifications and messages in the suite
+
+With `SUITE_URL` set and single sign-on on, the app shows the **suite bar**: next to the link back to the dashboard
+(in the top bar on small screens) a bell with the person's number of unread notifications in the whole suite, which
+opens the dashboard's notification panel, and the suite administrators' messages (a service break, for example) as
+banners at the top of the page, each with **Dismiss**. A dismissed message is gone in every app of the suite.
+
+- **What this app tells the bell.** `GET /api/suite/notifications` gives the dashboard the open checklists that
+  someone else gave the person, by hand or as a task from another app (at the time they were made; checklists of a
+  schedule are left out), the person's open checklists due today (from the start of the day) and those that are late
+  (from the day after the due date: a new notification), and comments by others on checklists the person is
+  responsible for. A changed due date makes the notification new again. Shared checklists are nobody's own and give
+  no notifications. The dashboard keeps what the person has read.
+- **How the page gets the bar.** After the page has appeared, it asks this app's own server (`GET /api/suite-bar`,
+  with the session cookie), which asks the dashboard (`SUITE_INTERNAL_URL`, else `SUITE_URL`) with the person's own
+  access token. The page asks again every five minutes while it is visible; the server keeps the dashboard's answer
+  for a minute per session and waits at most 3 seconds for it. Dismissing
+  (`POST /api/suite-bar/messages/<id>/dismiss`, with the CSRF header) is forwarded the same way.
+- **The person's tokens.** For these calls the app keeps the person's access and refresh tokens from single sign-on
+  with the session, encrypted (AES-256-GCM) with a key derived from the session cookie's random token, which only the
+  browser holds. They are never sent to the browser or logged, and they are deleted when the person signs out or the
+  session ends. An access token that expires within 30 seconds is refreshed at the provider with the app's client id
+  and secret first, once per session even for parallel requests. They are kept only with `SUITE_URL` and single
+  sign-on.
+- **Nothing breaks.** Without `SUITE_URL` or single sign-on, for a password session or one from before version
+  0.8.0, when the token cannot be refreshed, and when the dashboard is down, slow or answers something unexpected,
+  the page shows only the link back to the dashboard, as before; it never asks the person to sign in for the bar.
+  The dashboard's answer is checked (counts, lengths, `http` and `https` links only, the panel's address only under
+  `SUITE_URL`) and its texts are shown as plain text.
+- **Accessible.** The bell is a link named "Notifications" with the count in words ("3 unread") for screen readers,
+  a polite announcement when the count grows while the page is open, and the banners say "Notice" or "Warning" in
+  words; both themes meet WCAG AA.
 
 ### Moving to another suite installation
 
@@ -428,8 +469,13 @@ computed from its due date and the server's current date, not stored.
 ## Security
 
 - Single sign-on uses the authorization code flow with PKCE, `state` and `nonce`; ID tokens are checked for their
-  signature, issuer, audience, expiry and nonce. The suite endpoints (summary, feed, agenda, demo data, tasks,
-  export and import) accept only signed access tokens for the app's client; they use no cookie, so they need no CSRF header. Users created by single sign-on have no usable password.
+  signature, issuer, audience, expiry and nonce. The suite endpoints (summary, notifications, feed, agenda, demo data,
+  tasks, export and import) accept only signed access tokens for the app's client; they use no cookie, so they need no CSRF header. Users created by single sign-on have no usable password.
+- Starting single sign-on and its callback (120 requests a minute), each suite endpoint (600 a minute) and the suite
+  bar's routes (600 a minute) are rate-limited per client address; too many requests get 429 with `Retry-After`.
+- With `SUITE_URL` and single sign-on, the person's provider tokens are kept with the session, encrypted
+  (AES-256-GCM) with a key derived from the session cookie's token, so a copy of the database alone does not reveal
+  them. They never reach the browser or the logs and are deleted with the session.
 - Passwords are hashed with scrypt (N=2¹⁷, r=8, p=1) and a random salt; minimum length 10 characters.
 - Sessions use a random 256-bit token in an `HttpOnly`, `SameSite=Strict` cookie (`Secure` in production). Only
   the token's SHA-256 hash is stored. Sessions expire after inactivity and after a maximum age, and end when a

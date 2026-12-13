@@ -23,7 +23,7 @@ Errors are JSON: `{ "error": "<code>", "message": "<text>" }`.
 | 403 | `csrf`, `forbidden` | Missing CSRF header, or the role is not sufficient |
 | 404 | `not_found` | No such object, or the user may not see it |
 | 409 | see below | The request conflicts with the current state |
-| 429 | `rate_limited` | Too many failed sign-ins, or too many requests to single sign-on (120 a minute per client address for `/auth/oidc/login` and for `/auth/oidc/callback`) or to a suite endpoint (600 a minute per client address and endpoint); try again later. The response has `Retry-After`. |
+| 429 | `rate_limited` | Too many failed sign-ins, or too many requests to single sign-on (120 a minute per client address for `/auth/oidc/login` and for `/auth/oidc/callback`), to a suite endpoint or to a suite bar route (600 a minute per client address and route); try again later. The response has `Retry-After`. |
 
 Conflict codes: `required_items_open` (complete every required item first), `not_open` (the checklist is completed
 or cancelled), `already_open`, `template_archived`, `unknown_user` (the responsible person is not an active user),
@@ -34,7 +34,7 @@ or cancelled), `already_open`, `template_archived`, `unknown_user` (the responsi
 | Method | Path | Role | Description |
 |---|---|---|---|
 | GET | `/api/health` | – | `{ "status": "ok" }` |
-| GET | `/api/auth/status` | – | `{ setupRequired, user, organizationName, localLogin, sso, suiteUrl, canChangePassword }`. `sso` is `{ providerName }` when single sign-on is on, otherwise `null`. With single sign-on only (`AUTH_LOCAL_LOGIN=false`) also `ssoAuto` and `signedOut`: `ssoAuto` is `true` when nobody is signed in and the sign-in page should go straight to `/auth/oidc/login`; the response then sets the 60-second cookie `bc_sso_auto`, and while it lasts `ssoAuto` is `false` (loop guard). `signedOut` is `true` after sign-out (cookie `bc_signed_out`, 10 minutes, cleared at the next signed-in status), and then `ssoAuto` is `false`. |
+| GET | `/api/auth/status` | – | `{ setupRequired, user, organizationName, localLogin, sso, suiteUrl, suiteBar, canChangePassword }`. `suiteBar` is `true` when the suite bar may be shown (see [Suite bar](#suite-bar)). `sso` is `{ providerName }` when single sign-on is on, otherwise `null`. With single sign-on only (`AUTH_LOCAL_LOGIN=false`) also `ssoAuto` and `signedOut`: `ssoAuto` is `true` when nobody is signed in and the sign-in page should go straight to `/auth/oidc/login`; the response then sets the 60-second cookie `bc_sso_auto`, and while it lasts `ssoAuto` is `false` (loop guard). `signedOut` is `true` after sign-out (cookie `bc_signed_out`, 10 minutes, cleared at the next signed-in status), and then `ssoAuto` is `false`. |
 | POST | `/api/auth/setup` | – | First administrator `{ name, email, password, locale }`; only on an empty database. `404` with `AUTH_LOCAL_LOGIN=false`. |
 | POST | `/api/auth/login` | – | `{ email, password }`. `404` with `AUTH_LOCAL_LOGIN=false`. |
 | POST | `/api/auth/logout` | – | Ends the session. For a single sign-on session the response has `logoutUrl`, the provider's sign-out address, where the client goes next. With single sign-on only it sets the `bc_signed_out` cookie, so the sign-in page shows a notice instead of going to the provider again. |
@@ -81,6 +81,69 @@ The counts follow the person's permissions like the checklist list: employees co
 checklists. `overdue` and `due_today` are `neutral` when zero. Errors: `401` with `WWW-Authenticate: Bearer` for a
 missing or invalid token, `403` for a person without a role in the app or a disabled user, `503` when the provider
 cannot be reached.
+
+## JSP-IT Business Suite notifications
+
+`GET /api/suite/notifications` gives the suite dashboard's bell and notification panel what the person must do or
+know in this app. It is authenticated like the summary, with the same errors, and every role may use it. `since`
+(optional, an RFC 3339 time with an offset, default 30 days back) is the oldest time wanted; anything else gives
+`400` with `error: "validation"`. The app does not keep what the person has read: the dashboard does.
+
+```
+GET /api/suite/notifications?since=2026-11-13T08:00:00Z
+Authorization: Bearer <access token>
+Accept-Language: en
+```
+
+```json
+{
+  "contract": 1,
+  "app": "business-checklists",
+  "kinds": [
+    { "id": "checklist_assigned", "label": "Checklists given to you by someone else" },
+    { "id": "checklist_due_today", "label": "Your checklists due today" },
+    { "id": "checklist_overdue", "label": "Your overdue checklists" },
+    { "id": "comment_on_your_checklist", "label": "Comments by others on your checklists" }
+  ],
+  "items": [
+    { "id": "checklist_due_today:41", "kind": "checklist_due_today", "severity": "warning", "title": "Checklist due today: Closing routine", "detail": "2 of 6 items done", "time": "2026-12-13T00:00:00+02:00", "url": "https://checklists.example.com/checklists/41" },
+    { "id": "comment_on_your_checklist:118", "kind": "comment_on_your_checklist", "severity": "info", "title": "New comment on your checklist: Monthly fire safety check", "detail": "Maija Virtanen: The extinguisher in the storeroom was moved.", "time": "2026-12-12T15:40:12+02:00", "url": "https://checklists.example.com/checklists/37" },
+    { "id": "checklist_overdue:35", "kind": "checklist_overdue", "severity": "danger", "title": "Checklist overdue, was due 10 Dec 2026: Weekly cleaning", "detail": "0 of 8 items done", "time": "2026-12-11T00:00:00+02:00", "url": "https://checklists.example.com/checklists/35" },
+    { "id": "checklist_assigned:37", "kind": "checklist_assigned", "severity": "info", "title": "Checklist given to you: Monthly fire safety check", "detail": "From Maija Virtanen, due 15 Dec 2026", "time": "2026-12-08T09:12:45+02:00", "url": "https://checklists.example.com/checklists/37" }
+  ]
+}
+```
+
+- `checklist_assigned` (`info`): an open checklist of the person that someone else started for them, in the app or
+  as a task from another app of the suite. `time` is when it was made. Checklists that a schedule creates are not
+  included: they show up as due. A checklist given to the person later, by changing the responsible person, keeps
+  the time it was made.
+- `checklist_due_today` (`warning`): the person's own open checklist is due today. `time` is the start of the day in
+  the server's time zone (`TZ`).
+- `checklist_overdue` (`danger`): the person's own open checklist is past its due date. `time` is the start of the
+  day after the due date, so it is a new notification, with its own `id`, after the "due today" one. A due date
+  moved later gives either kind a later `time`, which makes it new again in the dashboard.
+- `comment_on_your_checklist` (`info`): someone else commented on a checklist the person is responsible for, at the
+  time of the comment. The `id` is the comment's. `detail` is the author and the comment on one line, shortened to
+  200 characters.
+- Shared checklists (with no responsible person) are nobody's own and give no notifications. A completed or
+  cancelled checklist is no longer given, due or late, but comments on it still count; a deleted checklist gives none.
+- `kinds` lists every kind the app can send to the person (the same for every role). Items are newest first, at most
+  100, never before `since` or in the future.
+
+## Suite bar
+
+With `SUITE_URL` and single sign-on, the web client shows the suite's notification bell and the administrators'
+messages. It asks these routes with the session cookie; the server asks the dashboard
+(`SUITE_INTERNAL_URL`, else `SUITE_URL`) with the person's own access token, which never reaches the browser.
+`/api/auth/status` has `suiteBar: true` when the bar may be shown.
+
+| Method | Path | Role | Description |
+|---|---|---|---|
+| GET | `/api/suite-bar` | employee | `{ unread, unreadText, complete, panelUrl, messages: [{ id, severity, text, link }] }`, checked and cleaned from the dashboard's answer: `unread` a whole number, `unreadText` at most 40 characters, `panelUrl` only under `SUITE_URL` (else `SUITE_URL/notifications`), at most 10 messages with `severity` `info` or `warning`, `text` 1 to 500 characters and `link` an `http(s)` address or `null`. `204` when there is no bar: no `SUITE_URL` or single sign-on, no token in the session (a password session or one from before 0.8.0, or a failed refresh), or the dashboard refused, did not answer within 3 seconds or answered something else. The answer is kept for a minute per session. `Cache-Control: no-store`. |
+| POST | `/api/suite-bar/messages/:id/dismiss` | employee | Dismisses the message at the dashboard (and so in every app) and forgets the kept answer. Needs the CSRF header like every change. Always `204`, also when the dashboard cannot be reached. |
+
+Both routes are rate-limited (600 requests a minute per client address and route).
 
 ## JSP-IT Business Suite feed
 
@@ -337,7 +400,7 @@ header.
   "app": "business-checklists",
   "format": "business-checklists-suite-export",
   "formatVersion": 1,
-  "appVersion": "0.6.0",
+  "appVersion": "0.8.0",
   "exportedAt": "2026-12-08T10:15:00.000Z",
   "users": [
     { "ref": "u1", "email": "maija@example.com", "name": "Maija Virtanen", "active": true, "prefs": { "locale": "fi" } }

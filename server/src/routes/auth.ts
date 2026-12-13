@@ -69,6 +69,8 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
       localLogin,
       sso: oidc ? { providerName: oidc.providerName } : null,
       suiteUrl,
+      // Whether the pages show the suite bar (bell and messages): SUITE_URL with single sign-on.
+      suiteBar: ctx.suiteBar !== null,
       canChangePassword: req.user ? canChangePassword(req.user.id) : undefined,
       // Only with single sign-on only: otherwise the sign-in page is as it was.
       ...(ssoOnly ? { ssoAuto, signedOut } : {}),
@@ -126,7 +128,9 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
     let idToken = '';
     if (req.sessionToken) {
       idToken = sessionIdToken(ctx.db, req.sessionToken);
+      // Deleting the session discards the person's provider tokens with it.
       deleteSession(ctx.db, req.sessionToken);
+      ctx.suiteBar?.forget(req.sessionToken);
     }
     const cookies = [sessionCookie('', ctx.config, 0)];
     // The provider returns to the app's start page; the sign-in page there shows a notice instead of signing in again.

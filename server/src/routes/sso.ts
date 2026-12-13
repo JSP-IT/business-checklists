@@ -1,5 +1,5 @@
-// Single sign-on and the JSP-IT Business Suite summary, feed, agenda, demo data, task, export and import endpoints
-// (integration contract version 1).
+// Single sign-on and the JSP-IT Business Suite summary, notifications, feed, agenda, demo data, task, export and import
+// endpoints (integration contract version 1).
 import { timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { AppContext } from '../http.ts';
@@ -14,9 +14,18 @@ import { serverTimeZone } from '../services/dates.ts';
 import { addDemo, demoStatus, removeDemo } from '../services/suite-demo.ts';
 import { exportDocument, IMPORT_BODY_LIMIT, ImportRefused, importDocument, importStatus } from '../services/suite-export.ts';
 import { suiteAgendaItems, suiteFeedItems } from '../services/suite-feed.ts';
+import { NOTIFICATION_DAYS, notificationKinds, suiteNotifications } from '../services/suite-notifications.ts';
 import { APP_ID, APP_NAME, suiteSummaryItems } from '../services/suite-summary.ts';
 import { createSuiteTask, NEW_TARGET, suiteTaskStatuses, suiteTaskTargets } from '../services/suite-tasks.ts';
-import { idempotencyKey, suiteAgendaQuery, suiteDemoQuery, suiteFeedQuery, suiteTaskBody, suiteTaskStatusQuery } from '../validation.ts';
+import {
+  idempotencyKey,
+  suiteAgendaQuery,
+  suiteDemoQuery,
+  suiteFeedQuery,
+  suiteNotificationsQuery,
+  suiteTaskBody,
+  suiteTaskStatusQuery,
+} from '../validation.ts';
 
 /**
  * Holds the state of a pending sign-in in the browser. The provider's callback is a cross-site navigation, so this
@@ -94,9 +103,9 @@ export async function registerSsoRoutes(app: FastifyInstance, ctx: AppContext): 
       req.log.info({ error: params.get('error') }, 'single sign-on refused by the provider');
       return errorPage(req, reply, 400, 'failed', cookies);
     }
-    let result: { identity: Identity; idToken: string };
+    let result: Awaited<ReturnType<typeof oidc.finish>>;
     try {
-      result = await oidc.finish(query, pending);
+      result = await oidc.finish(query, pending, ctx.now().getTime());
     } catch (err) {
       if (err instanceof OidcUnavailableError) return errorPage(req, reply, 503, 'unavailable', cookies);
       req.log.warn({ err }, 'single sign-on failed');
@@ -109,7 +118,10 @@ export async function registerSsoRoutes(app: FastifyInstance, ctx: AppContext): 
       req.log.info({ reason: link.reason }, 'single sign-on refused');
       return errorPage(req, reply, 403, link.reason, cookies);
     }
-    const token = createSession(ctx.db, link.userId, policy, ctx.now(), result.idToken);
+    // The person's own tokens are kept (encrypted, server-side) only when the app calls the JSP-IT Business Suite
+    // dashboard (the suite bar).
+    const keep = ctx.suiteCalls !== null && result.tokens.accessToken !== '';
+    const token = createSession(ctx.db, link.userId, policy, ctx.now(), result.idToken, keep ? result.tokens : null);
     // Setting the SameSite=Strict session cookie works here; the browser sends it from the next same-site request on,
     // which is the web client's first API call after this redirect.
     cookies.push(sessionCookie(token, ctx.config, maxAge));
@@ -155,6 +167,23 @@ export async function registerSsoRoutes(app: FastifyInstance, ctx: AppContext): 
     const person = await suitePerson(req, reply);
     if (!person) return reply;
     return { contract: 1, app: APP_ID, items: suiteSummaryItems(ctx, person.user, person.lang, ctx.config.publicUrl ?? '') };
+  });
+
+  /**
+   * The person's notifications for the JSP-IT Business Suite dashboard's bell: `?since=<RFC 3339 time>`, optional (30
+   * days back without it). At most 100, newest first.
+   */
+  app.get('/api/suite/notifications', suite, async (req, reply) => {
+    const person = await suitePerson(req, reply);
+    if (!person) return reply;
+    const q = parse(suiteNotificationsQuery, req.query);
+    const since = q.since ?? ctx.now().getTime() - NOTIFICATION_DAYS * 86_400_000;
+    return {
+      contract: 1,
+      app: APP_ID,
+      kinds: notificationKinds(person.lang),
+      items: suiteNotifications(ctx, person.user, person.lang, ctx.config.publicUrl ?? '', since),
+    };
   });
 
   /** The person's day for the JSP-IT Business Suite dashboard's feed: `?date=YYYY-MM-DD&tz=<IANA zone>`, both optional. */

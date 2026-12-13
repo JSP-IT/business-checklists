@@ -16,6 +16,13 @@ export const en = {
   'nav.suite': 'JSP-IT Business Suite',
   'nav.suiteLabel': 'Back to JSP-IT Business Suite',
 
+  'suiteBar.notifications': 'Notifications',
+  'suiteBar.info': 'Notice',
+  'suiteBar.warning': 'Warning',
+  'suiteBar.readMore': 'Read more',
+  'suiteBar.newTab': '(opens in a new tab)',
+  'suiteBar.dismiss': 'Dismiss',
+
   'common.loading': 'Loading…',
   'common.error': 'Something went wrong. Please try again.',
   'common.networkError': 'Cannot reach the server. Check your connection.',

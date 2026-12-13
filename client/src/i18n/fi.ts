@@ -18,6 +18,13 @@ export const fi: Record<MessageKey, string> = {
   'nav.suite': 'JSP-IT Business Suite',
   'nav.suiteLabel': 'Takaisin JSP-IT Business Suiteen',
 
+  'suiteBar.notifications': 'Ilmoitukset',
+  'suiteBar.info': 'Tiedote',
+  'suiteBar.warning': 'Varoitus',
+  'suiteBar.readMore': 'Lue lisää',
+  'suiteBar.newTab': '(avautuu uuteen välilehteen)',
+  'suiteBar.dismiss': 'Sulje',
+
   'common.loading': 'Ladataan…',
   'common.error': 'Jokin meni vikaan. Yritä uudelleen.',
   'common.networkError': 'Palvelimeen ei saada yhteyttä. Tarkista verkkoyhteys.',

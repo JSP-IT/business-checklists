@@ -40,6 +40,24 @@ export const suiteAgendaQuery = z
     else if (daysBetween(q.from, q.to) + 1 > MAX_AGENDA_DAYS) ctx.addIssue({ code: 'custom', path: ['to'], message: `At most ${MAX_AGENDA_DAYS} days` });
   });
 
+/** An RFC 3339 time with an offset, e.g. 2026-11-12T08:00:00Z, as epoch milliseconds. */
+export const rfc3339 = z
+  .string()
+  .max(40)
+  // A "+" of an offset that was not percent-encoded arrives as a space.
+  .transform((s) => s.replace(/ (\d{2}:\d{2})$/, '+$1'))
+  .pipe(
+    z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}[Tt]([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{1,9})?([Zz]|[+-]([01]\d|2[0-3]):[0-5]\d)$/, 'Expected an RFC 3339 time')
+      .refine((s) => isoDate.safeParse(s.slice(0, 10)).success, 'Invalid date')
+      .transform((s) => Date.parse(s.toUpperCase()))
+      .refine((ms) => Number.isFinite(ms), 'Invalid time'),
+  );
+
+/** Query of the JSP-IT Business Suite notifications: the oldest time wanted, optional. */
+export const suiteNotificationsQuery = z.object({ since: rfc3339.optional() });
+
 /** Query of adding the JSP-IT Business Suite demo data: the time zone its dates follow, optional. */
 export const suiteDemoQuery = z.object({ tz: timeZone.optional() });
 

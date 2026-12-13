@@ -32,6 +32,25 @@ export interface AuthStatus {
   ssoAuto?: boolean;
   /** Single sign-on only and the person has just signed out: the sign-in page says so and waits for a click. */
   signedOut?: boolean;
+  /** The suite bar (notification bell and messages) may be shown: ask /api/suite-bar. */
+  suiteBar?: boolean;
+}
+
+/** An administrators' message of the JSP-IT Business Suite, shown as a banner. */
+export interface SuiteBarMessage {
+  id: number;
+  severity: 'info' | 'warning';
+  text: string;
+  link: string | null;
+}
+
+/** The suite bar from /api/suite-bar: the person's unread notifications and the messages. */
+export interface SuiteBarState {
+  unread: number;
+  unreadText: string;
+  complete: boolean;
+  panelUrl: string;
+  messages: SuiteBarMessage[];
 }
 
 export interface ManagedUser extends User {

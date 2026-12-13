@@ -7,14 +7,35 @@ import { exportJWK, generateKeyPair, SignJWT, type CryptoKey, type JWTPayload } 
 
 export type Claims = JWTPayload & Record<string, unknown>;
 
+/** Tokens the fake token endpoint hands out. */
+export interface IssuedTokens {
+  accessToken: string;
+  refreshToken?: string;
+  expiresIn?: number;
+}
+
+const tokenAnswer = (t: IssuedTokens) => ({
+  access_token: t.accessToken,
+  token_type: 'Bearer',
+  ...(t.expiresIn !== undefined ? { expires_in: t.expiresIn } : {}),
+  ...(t.refreshToken ? { refresh_token: t.refreshToken } : {}),
+});
+
 export interface FakeProvider {
   issuer: string;
   /** Signs a token with the published key. iss, iat and exp are filled in unless given. */
   sign(claims: Claims): Promise<string>;
   /** Signs a token with a key the provider does not publish. */
   signWithUnknownKey(claims: Claims): Promise<string>;
-  /** Makes the token endpoint answer this code once with the ID token, if the PKCE verifier matches the challenge. */
-  expectCode(code: string, idToken: string, codeChallenge: string): void;
+  /**
+   * Makes the token endpoint answer this code once with the ID token, if the PKCE verifier matches the challenge.
+   * `tokens` gives the access token, refresh token and expires_in of the answer (default: an opaque access token only).
+   */
+  expectCode(code: string, idToken: string, codeChallenge: string, tokens?: IssuedTokens): void;
+  /** Makes the token endpoint accept this refresh token once (grant_type=refresh_token) and answer with `tokens`. */
+  expectRefresh(refreshToken: string, tokens: IssuedTokens): void;
+  /** Delay of refresh answers in milliseconds. */
+  refreshDelayMs: number;
   /** Requests that reached the token endpoint. */
   tokenRequests: URLSearchParams[];
   close(): Promise<void>;
@@ -37,7 +58,9 @@ export async function startProvider(clientSecret = 'test-secret'): Promise<FakeP
   const { privateKey, publicKey } = await generateKeyPair('RS256', { extractable: true });
   const other = await generateKeyPair('RS256');
   const jwk = { ...(await exportJWK(publicKey)), kid: 'test-key', alg: 'RS256', use: 'sig' };
-  const codes = new Map<string, { idToken: string; challenge: string }>();
+  const codes = new Map<string, { idToken: string; challenge: string; tokens: IssuedTokens }>();
+  const refreshes = new Map<string, IssuedTokens>();
+  const state = { refreshDelayMs: 0 };
   const tokenRequests: URLSearchParams[] = [];
   let issuer = '';
 
@@ -67,6 +90,16 @@ export async function startProvider(clientSecret = 'test-secret'): Promise<FakeP
       req.on('end', () => {
         const form = new URLSearchParams(body);
         tokenRequests.push(form);
+        if (form.get('grant_type') === 'refresh_token') {
+          const refresh = form.get('refresh_token') ?? '';
+          const next = refreshes.get(refresh);
+          refreshes.delete(refresh);
+          const answer = () =>
+            !next || form.get('client_secret') !== clientSecret ? json(400, { error: 'invalid_grant' }) : json(200, tokenAnswer(next));
+          if (state.refreshDelayMs) setTimeout(answer, state.refreshDelayMs);
+          else answer();
+          return;
+        }
         const code = form.get('code') ?? '';
         const expected = codes.get(code);
         codes.delete(code);
@@ -75,7 +108,7 @@ export async function startProvider(clientSecret = 'test-secret'): Promise<FakeP
         if (!expected || challenge !== expected.challenge || form.get('client_secret') !== clientSecret) {
           return json(400, { error: 'invalid_grant' });
         }
-        return json(200, { access_token: 'opaque', token_type: 'Bearer', expires_in: 300, id_token: expected.idToken });
+        return json(200, { ...tokenAnswer(expected.tokens), id_token: expected.idToken });
       });
       return;
     }
@@ -95,7 +128,15 @@ export async function startProvider(clientSecret = 'test-secret'): Promise<FakeP
     issuer,
     sign: signWith(privateKey, 'test-key'),
     signWithUnknownKey: signWith(other.privateKey, 'other-key'),
-    expectCode: (code, idToken, codeChallenge) => codes.set(code, { idToken, challenge: codeChallenge }),
+    expectCode: (code, idToken, codeChallenge, tokens = { accessToken: 'opaque', expiresIn: 300 }) =>
+      codes.set(code, { idToken, challenge: codeChallenge, tokens }),
+    expectRefresh: (refreshToken, tokens) => refreshes.set(refreshToken, tokens),
+    get refreshDelayMs() {
+      return state.refreshDelayMs;
+    },
+    set refreshDelayMs(ms: number) {
+      state.refreshDelayMs = ms;
+    },
     tokenRequests,
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };
