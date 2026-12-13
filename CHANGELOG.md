@@ -6,6 +6,32 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-13
+
+### Added
+
+- `GET /api/suite/notifications?since=` for the JSP-IT Business Suite dashboard's bell and notification panel: open
+  checklists that someone else gave the person, in the app or as a task from another app (`checklist_assigned`,
+  info, at the time they were made), the person's open checklists due today (`checklist_due_today`, warning) and late
+  (`checklist_overdue`, danger, from the day after the due date), and comments by others on checklists the person is
+  responsible for (`comment_on_your_checklist`, info). Stable ids, a later time when a due date moves, at most 100
+  items newest first, labels and titles in Finnish and English. Authenticated like the summary, for every role; 400
+  for a `since` that is not an RFC 3339 time.
+- **Suite bar**: with `SUITE_URL` and single sign-on, a bell next to the link back to the dashboard (in the top bar on
+  small screens) shows the person's unread notifications in the suite and opens the dashboard's notification panel,
+  and the suite administrators' messages appear as banners at the top of the page, with the severity in words, "Read
+  more" and "Dismiss". A polite live region tells when the count grows. Both themes meet WCAG AA.
+- `GET /api/suite-bar` and `POST /api/suite-bar/messages/:id/dismiss` for the web client (session cookie, CSRF header
+  for the dismissal); `suiteBar` in `/api/auth/status`. The server asks the dashboard with the person's own access
+  token, waits at most 3 seconds, keeps the answer for a minute per session, checks it (counts, lengths, `http(s)`
+  links, the panel address only under `SUITE_URL`) and answers 204 when there is no bar; the page then shows only the
+  link back to the dashboard, as before. Both routes are rate-limited (600 requests a minute per client address).
+- `SUITE_INTERNAL_URL`: the dashboard's address for calls from the server (default `SUITE_URL`).
+- With `SUITE_URL` and single sign-on, the person's access and refresh tokens from the provider are kept with the
+  session (database migration 005), encrypted with AES-256-GCM under a key derived from the session cookie's token,
+  refreshed once per session when they expire within 30 seconds, never sent to the browser or logged, and deleted at
+  sign-out. The same mechanism as in Meeting Minutes.
+
 ## [0.7.0] - 2026-12-12
 
 ### Added
@@ -144,7 +170,8 @@ First release.
 - SQLite storage with automatic migrations, Finnish and English sample data (`npm run seed`), Docker image and
   Compose example.
 
-[Unreleased]: https://github.com/JSP-IT/business-checklists/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/JSP-IT/business-checklists/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/JSP-IT/business-checklists/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/JSP-IT/business-checklists/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/JSP-IT/business-checklists/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/JSP-IT/business-checklists/compare/v0.5.0...v0.5.1
