@@ -16,7 +16,10 @@ import { registerChecklistRoutes } from './routes/checklists.ts';
 import { registerTemplateRoutes } from './routes/templates.ts';
 import { registerAdminRoutes } from './routes/admin.ts';
 import { registerSsoRoutes } from './routes/sso.ts';
+import { registerSuiteBarRoutes } from './routes/suite-bar.ts';
 import { registerRouteLimits } from './route-limits.ts';
+import { SuiteBar } from './services/suite-bar.ts';
+import { SuiteCalls } from './services/suite-calls.ts';
 
 export interface AppDeps {
   config: Config;
@@ -24,6 +27,8 @@ export interface AppDeps {
   /** Injected clock, so tests can control "today". */
   now?: () => Date;
   logger?: boolean | object;
+  /** Injected fetch for calls to the JSP-IT Business Suite dashboard, so tests can control them. */
+  fetch?: typeof fetch;
 }
 
 const SECURITY_HEADERS: Record<string, string> = {
@@ -43,6 +48,13 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const today = () => localDate(now());
   const templates = new TemplateService(db, now);
   const schedules = new ScheduleService(db, now, today);
+  const oidc = config.oidc ? new OidcClient(config.oidc) : null;
+  // The suite bar asks the dashboard with the person's own access token: only with single sign-on and SUITE_URL.
+  const suiteCalls = oidc && config.suiteInternalUrl ? new SuiteCalls({ db, oidc, now, fetch: deps.fetch }) : null;
+  const suiteBar =
+    suiteCalls && config.suiteUrl && config.suiteInternalUrl
+      ? new SuiteBar({ calls: suiteCalls, url: config.suiteInternalUrl, suiteUrl: config.suiteUrl, now })
+      : null;
   const ctx: AppContext = {
     config,
     db,
@@ -53,8 +65,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     schedules,
     checklists: new ChecklistService(db, now, today, templates, schedules),
     loginLimiter: new AttemptLimiter(10, 15 * 60_000),
-    oidc: config.oidc ? new OidcClient(config.oidc) : null,
+    oidc,
     pendingLogins: new PendingLogins(),
+    suiteCalls,
+    suiteBar,
   };
 
   const app = Fastify({
@@ -120,6 +134,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await registerChecklistRoutes(app, ctx);
   await registerAdminRoutes(app, ctx);
   await registerSsoRoutes(app, ctx);
+  await registerSuiteBarRoutes(app, ctx);
 
   app.all('/api/*', async () => {
     throw new HttpError(404, 'Not found', 'not_found');

@@ -4,6 +4,7 @@ import { ArrowLeft, History, LayoutTemplate, ListChecks, LogOut, Menu, Settings,
 import { useAuth } from '../auth.tsx';
 import { useI18n } from '../i18n/index.tsx';
 import { Logo } from './Logo.tsx';
+import { SuiteBanners, SuiteBarAnnouncer, SuiteBell, useSuiteBar } from './SuiteBar.tsx';
 
 export function LanguageSwitch() {
   const { locale, t } = useI18n();
@@ -20,8 +21,10 @@ export function LanguageSwitch() {
 }
 
 export function Layout({ children }: { children: ReactNode }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { user, isAdmin, signOut, status } = useAuth();
+  // The suite bar only with SUITE_URL and single sign-on; the bell and banners appear only after a usable answer.
+  const suite = useSuiteBar(Boolean(status?.suiteUrl && status.suiteBar && user), locale);
   const [open, setOpen] = useState(false);
   const location = useLocation();
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -70,12 +73,16 @@ export function Layout({ children }: { children: ReactNode }) {
         <span className="topbar__brand">
           <Logo size={26} /> {t('app.name')}
         </span>
+        {suite.bar && <SuiteBell bar={suite.bar} className="topbar__bell" />}
       </header>
       <aside id="sidebar" className="sidebar">
         {status?.suiteUrl && (
-          <a className="sidebar__suite" href={status.suiteUrl} aria-label={t('nav.suiteLabel')}>
-            <ArrowLeft size={16} aria-hidden="true" /> {t('nav.suite')}
-          </a>
+          <div className="sidebar__suite-row">
+            <a className="sidebar__suite" href={status.suiteUrl} aria-label={t('nav.suiteLabel')}>
+              <ArrowLeft size={16} aria-hidden="true" /> {t('nav.suite')}
+            </a>
+            {suite.bar && <SuiteBell bar={suite.bar} className="sidebar__bell" />}
+          </div>
         )}
         <div className="sidebar__brand">
           <Logo size={34} />
@@ -121,8 +128,10 @@ export function Layout({ children }: { children: ReactNode }) {
       </aside>
       <div className="scrim" aria-hidden="true" onClick={() => setOpen(false)} />
       <main id="main" className="main" tabIndex={-1}>
+        <SuiteBanners messages={suite.messages} onDismiss={suite.dismiss} />
         {children}
       </main>
+      <SuiteBarAnnouncer text={suite.announcement} />
     </div>
   );
 }

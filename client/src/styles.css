@@ -265,6 +265,68 @@ a:hover {
   color: #fff;
   background: rgb(255 255 255 / 6%);
 }
+.sidebar__suite-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* The suite bar's bell: a link to the dashboard's notification panel, on the dark sidebar and top bar. */
+.suite-bell {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 8px;
+  color: var(--sidebar-text);
+  text-decoration: none;
+}
+.suite-bell:hover {
+  color: #fff;
+  background: rgb(255 255 255 / 8%);
+}
+.suite-bell:focus-visible {
+  outline-color: var(--sidebar-accent);
+}
+.suite-bell__badge {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: #b42318;
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+.topbar__bell {
+  display: none;
+}
+
+/* Administrators' messages from the suite, at the top of the page, styled like the app's notices. */
+.suite-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.suite-banner__text {
+  margin: 0;
+  flex: 1 1 320px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.suite-banner__dismiss {
+  flex: none;
+}
 
 .logo__bg {
   fill: #0f5e57;
@@ -420,6 +482,14 @@ a:hover {
   }
   .topbar .icon-button {
     color: #fff;
+  }
+  /* On small screens the bell sits in the top bar, outside the menu. */
+  .topbar__bell {
+    display: inline-grid;
+    margin-left: auto;
+  }
+  .sidebar__bell {
+    display: none;
   }
   .sidebar {
     position: fixed;

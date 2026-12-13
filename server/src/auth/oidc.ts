@@ -20,6 +20,38 @@ export interface Identity {
 export class OidcUnavailableError extends Error {}
 
 /**
+ * The person's own tokens from the provider, kept with their session for calls to the JSP-IT Business Suite
+ * dashboard. Never sent to the browser and never logged.
+ */
+export interface ProviderTokens {
+  accessToken: string;
+  refreshToken: string;
+  /** When the access token expires, in milliseconds since the epoch. */
+  expiresAt: number;
+}
+
+/** Without expires_in in the token response: the access token's own exp claim, else one minute. */
+function accessTokenExpiry(accessToken: string, expiresIn: number | undefined, now: number): number {
+  if (expiresIn !== undefined && Number.isFinite(expiresIn)) return now + expiresIn * 1000;
+  try {
+    const payload = JSON.parse(Buffer.from(accessToken.split('.')[1] ?? '', 'base64url').toString('utf8')) as { exp?: unknown };
+    if (typeof payload.exp === 'number' && Number.isFinite(payload.exp)) return payload.exp * 1000;
+  } catch {
+    // Not a JWT.
+  }
+  return now + 60_000;
+}
+
+function providerTokens(tokens: oidc.TokenEndpointResponse & oidc.TokenEndpointResponseHelpers, refreshToken: string, now: number): ProviderTokens {
+  return {
+    accessToken: tokens.access_token,
+    // A provider may keep the refresh token unchanged and leave it out of a refresh response.
+    refreshToken: tokens.refresh_token ?? refreshToken,
+    expiresAt: accessTokenExpiry(tokens.access_token, tokens.expiresIn(), now),
+  };
+}
+
+/**
  * Maps the token's roles to the app's role: matching is case-insensitive, unknown roles are ignored and the most
  * privileged known role wins. `ranked` lists the app's roles from least to most privileged. Returns null when the
  * person has no role in the app.
@@ -152,9 +184,14 @@ export class OidcClient {
 
   /**
    * Finishes sign-in: exchanges the callback's code and returns the identity from the ID token, checked for its
-   * signature, issuer, audience, expiry and nonce, and the raw ID token for signing out later.
+   * signature, issuer, audience, expiry and nonce, the raw ID token for signing out later and the person's access and
+   * refresh tokens (`now` dates their expiry).
    */
-  async finish(callbackQuery: string, pending: PendingLogin): Promise<{ identity: Identity; idToken: string }> {
+  async finish(
+    callbackQuery: string,
+    pending: PendingLogin,
+    now: number = Date.now(),
+  ): Promise<{ identity: Identity; idToken: string; tokens: ProviderTokens }> {
     const config = await this.discover();
     // The redirect URI sent to the token endpoint comes from this URL, so build it from the public base URL.
     const url = new URL(this.settings.redirectUri);
@@ -167,7 +204,21 @@ export class OidcClient {
     });
     const claims = tokens.claims();
     if (!claims || !tokens.id_token) throw new Error('No ID token in the token response');
-    return { identity: identityFromClaims(claims, this.settings.clientId), idToken: tokens.id_token };
+    return {
+      identity: identityFromClaims(claims, this.settings.clientId),
+      idToken: tokens.id_token,
+      tokens: providerTokens(tokens, '', now),
+    };
+  }
+
+  /**
+   * New tokens for a refresh token (grant_type=refresh_token with the app's client id and secret). Throws when the
+   * provider refuses or cannot be reached.
+   */
+  async refresh(refreshToken: string, now: number = Date.now()): Promise<ProviderTokens> {
+    const config = await this.discover();
+    const tokens = await oidc.refreshTokenGrant(config, refreshToken);
+    return providerTokens(tokens, refreshToken, now);
   }
 
   /** Checks a bearer access token: signature, issuer, expiry and that its audience includes this app's client. */
