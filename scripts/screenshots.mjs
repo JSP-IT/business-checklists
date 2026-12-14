@@ -1,116 +1,154 @@
-// Captures README screenshots from a running instance with the sample data.
-//   npm run seed && npm start   (or any URL with the sample data loaded)
-//   node scripts/screenshots.mjs http://localhost:3000
+// Captures README screenshots from running instances with the sample data.
+// The English set goes to docs/screenshots/, the Finnish set to docs/screenshots/fi/ with the same file names.
+// Each language needs its own instance with that language's sample data:
+//   npm run seed && npm start                      English sample data (http://localhost:3000)
+//   npm run seed -- --lang fi                      Finnish sample data, in a second instance with its own
+//                                                  DATABASE_PATH and PORT (for example 3001)
+//   node scripts/screenshots.mjs http://localhost:3000 http://localhost:3001   both sets
+//   node scripts/screenshots.mjs http://localhost:3000                         English set only
+//   node scripts/screenshots.mjs --lang fi http://localhost:3001               Finnish set only
 // Uses an installed Chrome or Edge through playwright-core (set BROWSER_CHANNEL=chrome|msedge).
+// SCREENSHOT_NOW=2026-12-05T12:00 pins the browser's clock, to retake a set for the date the servers' sample data
+// was loaded and served for.
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
 
-const base = process.argv[2] ?? 'http://localhost:3000';
-const out = new URL('../docs/screenshots/', import.meta.url);
-mkdirSync(out, { recursive: true });
-// --lang sets the language of native date inputs, which ignore the context locale in some browsers.
-const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL ?? 'msedge', args: ['--lang=en-GB'] });
+const args = process.argv.slice(2);
+const langFlag = args.indexOf('--lang');
+const only = langFlag >= 0 ? args.splice(langFlag, 2)[1] : null;
+if (only && only !== 'en' && only !== 'fi') throw new Error('--lang must be "en" or "fi"');
+const sets = only
+  ? [{ lang: only, base: args[0] ?? 'http://localhost:3000' }]
+  : [
+      { lang: 'en', base: args[0] ?? 'http://localhost:3000' },
+      ...(args[1] ? [{ lang: 'fi', base: args[1] }] : []),
+    ];
 
-async function session({ email, password, theme = 'light', width = 1440, height = 900, mobile = false, locale = 'en' }) {
-  const context = await browser.newContext({
-    viewport: { width, height },
-    deviceScaleFactor: mobile ? 2 : 1,
-    isMobile: mobile,
-    hasTouch: mobile,
-    colorScheme: theme,
-    locale: locale === 'fi' ? 'fi-FI' : 'en-GB',
-  });
-  const page = await context.newPage();
-  await page.goto(base);
-  await page.evaluate(([t, l]) => {
-    localStorage.setItem('bc.theme', t);
-    localStorage.setItem('bc.locale', l);
-  }, [theme, locale]);
-  await page.reload();
-  await page.getByLabel(/Email|Sähköposti/).fill(email);
-  await page.getByLabel(/^(Password|Salasana)$/).fill(password);
-  await page.getByRole('button', { name: /Sign in|Kirjaudu sisään/ }).click();
-  await page.waitForSelector('#sidebar nav', { state: 'attached' });
-  // Use the language of the screenshot regardless of the account's saved language.
-  await page.evaluate(async (l) => {
-    await fetch('/api/me', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'business-checklists' },
-      body: JSON.stringify({ locale: l }),
+// Texts the script looks for in the sample data and the interface, per language of the sample data.
+const TEXT = {
+  en: { opening: 'Opening procedure', templateQuery: 'Opening', edit: 'Edit' },
+  fi: { opening: 'Aamun avausrutiini', templateQuery: 'Aamun avaus', edit: 'Muokkaa' },
+};
+
+for (const { lang, base } of sets) await takeSet(lang, base);
+
+async function takeSet(lang, base) {
+  const text = TEXT[lang];
+  const out = new URL(lang === 'en' ? '../docs/screenshots/' : `../docs/screenshots/${lang}/`, import.meta.url);
+  mkdirSync(out, { recursive: true });
+  const browserLocale = lang === 'fi' ? 'fi-FI' : 'en-GB';
+  // --lang sets the language of native date inputs, which ignore the context locale in some browsers.
+  const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL ?? 'msedge', args: [`--lang=${browserLocale}`] });
+  const newContext = async (options) => {
+    const context = await browser.newContext(options);
+    if (process.env.SCREENSHOT_NOW) await context.clock.setFixedTime(new Date(process.env.SCREENSHOT_NOW));
+    return context;
+  };
+
+  async function session({ email, password, theme = 'light', width = 1440, height = 900, mobile = false, locale = lang }) {
+    const context = await newContext({
+      viewport: { width, height },
+      deviceScaleFactor: mobile ? 2 : 1,
+      isMobile: mobile,
+      hasTouch: mobile,
+      colorScheme: theme,
+      locale: locale === 'fi' ? 'fi-FI' : 'en-GB',
     });
-  }, locale);
-  await page.reload();
-  await page.waitForSelector('#sidebar nav', { state: 'attached' });
-  return { context, page };
+    const page = await context.newPage();
+    await page.goto(base);
+    await page.evaluate(([t, l]) => {
+      localStorage.setItem('bc.theme', t);
+      localStorage.setItem('bc.locale', l);
+    }, [theme, locale]);
+    await page.reload();
+    await page.getByLabel(/Email|Sähköposti/).fill(email);
+    await page.getByLabel(/^(Password|Salasana)$/).fill(password);
+    await page.getByRole('button', { name: /Sign in|Kirjaudu sisään/ }).click();
+    await page.waitForSelector('#sidebar nav', { state: 'attached' });
+    // Use the language of the screenshot regardless of the account's saved language.
+    await page.evaluate(async (l) => {
+      await fetch('/api/me', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'business-checklists' },
+        body: JSON.stringify({ locale: l }),
+      });
+    }, locale);
+    await page.reload();
+    await page.waitForSelector('#sidebar nav', { state: 'attached' });
+    return { context, page };
+  }
+
+  async function shot(page, name, path, { fullPage = false } = {}) {
+    if (path) await page.goto(base + path);
+    await page.waitForLoadState('networkidle');
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: new URL(`${name}.png`, out).pathname.replace(/^\/([A-Za-z]:)/, '$1'), fullPage });
+    console.log(`saved ${lang === 'en' ? '' : `${lang}/`}${name}.png`);
+  }
+
+  const findChecklist = (page, query) =>
+    page.evaluate(async (q) => {
+      const r = await fetch(`/api/checklists?status=${q.status}&q=${encodeURIComponent(q.q)}`);
+      return (await r.json()).items[0]?.id;
+    }, query);
+
+  // Sign-in page
+  {
+    const context = await newContext({ viewport: { width: 1440, height: 900 }, colorScheme: 'light', locale: browserLocale });
+    const page = await context.newPage();
+    await page.goto(base);
+    await page.evaluate((l) => localStorage.setItem('bc.locale', l), lang);
+    await page.reload();
+    await shot(page, 'sign-in', '/');
+    await context.close();
+  }
+
+  // Light theme: the employee's day
+  {
+    const { context, page } = await session({ email: 'employee@example.com', password: 'employee-demo-2026' });
+    await shot(page, 'dashboard', '/');
+    const opening = await findChecklist(page, { status: 'active', q: text.opening });
+    await page.goto(`${base}/checklists/${opening}`);
+    await page.waitForLoadState('networkidle');
+    await page.locator('details.check-item__instructions summary').nth(1).click();
+    await shot(page, 'checklist', null);
+    await context.close();
+  }
+
+  // Light theme: the manager's view
+  {
+    const { context, page } = await session({ email: 'manager@example.com', password: 'manager-demo-2026' });
+    await shot(page, 'checklists', '/checklists');
+    await shot(page, 'history', '/history');
+    await shot(page, 'templates', '/templates');
+    const templates = await page.evaluate(
+      async (q) => (await (await fetch(`/api/templates?q=${encodeURIComponent(q)}`)).json()).map((t) => t.id),
+      text.templateQuery,
+    );
+    await shot(page, 'template-editor', `/templates/${templates[0]}`);
+    await page.locator('.schedule-row').getByRole('button', { name: text.edit }).first().click();
+    await page.waitForTimeout(500);
+    await page.locator('.schedule-form').scrollIntoViewIfNeeded();
+    await shot(page, 'schedule-editor', null);
+    await context.close();
+  }
+
+  // Finnish interface, dark theme (administrator); part of the English set, shown in the README
+  if (lang === 'en') {
+    const { context, page } = await session({ email: 'admin@example.com', password: 'admin-demo-2026', theme: 'dark', locale: 'fi' });
+    await shot(page, 'dashboard-dark-fi', '/');
+    await shot(page, 'settings-dark-fi', '/settings');
+    await context.close();
+  }
+
+  // Mobile: an employee ticking items off
+  {
+    const { context, page } = await session({ email: 'employee@example.com', password: 'employee-demo-2026', width: 390, height: 844, mobile: true });
+    await shot(page, 'mobile-dashboard', '/');
+    const opening = await findChecklist(page, { status: 'active', q: text.opening });
+    await shot(page, 'mobile-checklist', `/checklists/${opening}`);
+    await context.close();
+  }
+
+  await browser.close();
 }
-
-async function shot(page, name, path, { fullPage = false } = {}) {
-  if (path) await page.goto(base + path);
-  await page.waitForLoadState('networkidle');
-  await page.waitForTimeout(300);
-  await page.screenshot({ path: new URL(`${name}.png`, out).pathname.replace(/^\/([A-Za-z]:)/, '$1'), fullPage });
-  console.log(`saved ${name}.png`);
-}
-
-const findChecklist = (page, query) =>
-  page.evaluate(async (q) => {
-    const r = await fetch(`/api/checklists?status=${q.status}&q=${encodeURIComponent(q.q)}`);
-    return (await r.json()).items[0]?.id;
-  }, query);
-
-// Sign-in page
-{
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: 'light', locale: 'en-GB' });
-  const page = await context.newPage();
-  await page.goto(base);
-  await page.evaluate(() => localStorage.setItem('bc.locale', 'en'));
-  await page.reload();
-  await shot(page, 'sign-in', '/');
-  await context.close();
-}
-
-// English, light theme: the employee's day
-{
-  const { context, page } = await session({ email: 'employee@example.com', password: 'employee-demo-2026' });
-  await shot(page, 'dashboard', '/');
-  const opening = await findChecklist(page, { status: 'active', q: 'Opening procedure' });
-  await page.goto(`${base}/checklists/${opening}`);
-  await page.waitForLoadState('networkidle');
-  await page.locator('details.check-item__instructions summary').nth(1).click();
-  await shot(page, 'checklist', null);
-  await context.close();
-}
-
-// English, light theme: the manager's view
-{
-  const { context, page } = await session({ email: 'manager@example.com', password: 'manager-demo-2026' });
-  await shot(page, 'checklists', '/checklists');
-  await shot(page, 'history', '/history');
-  await shot(page, 'templates', '/templates');
-  const templates = await page.evaluate(async () => (await (await fetch('/api/templates?q=Opening')).json()).map((t) => t.id));
-  await shot(page, 'template-editor', `/templates/${templates[0]}`);
-  await page.locator('.schedule-row').getByRole('button', { name: 'Edit' }).first().click();
-  await page.waitForTimeout(500);
-  await page.locator('.schedule-form').scrollIntoViewIfNeeded();
-  await shot(page, 'schedule-editor', null);
-  await context.close();
-}
-
-// Finnish, dark theme (administrator)
-{
-  const { context, page } = await session({ email: 'admin@example.com', password: 'admin-demo-2026', theme: 'dark', locale: 'fi' });
-  await shot(page, 'dashboard-dark-fi', '/');
-  await shot(page, 'settings-dark-fi', '/settings');
-  await context.close();
-}
-
-// Mobile: an employee ticking items off
-{
-  const { context, page } = await session({ email: 'employee@example.com', password: 'employee-demo-2026', width: 390, height: 844, mobile: true });
-  await shot(page, 'mobile-dashboard', '/');
-  const opening = await findChecklist(page, { status: 'active', q: 'Opening procedure' });
-  await shot(page, 'mobile-checklist', `/checklists/${opening}`);
-  await context.close();
-}
-
-await browser.close();

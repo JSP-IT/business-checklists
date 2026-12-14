@@ -526,7 +526,9 @@ npm run licenses   # production dependency license check
 - Client tests (`client/test`): translations, accessible components, schedule descriptions and page behaviour
   with a mocked API, including where a checklist sent by another suite app came from.
 - Screenshots: `npm run seed && npm start`, then `node scripts/screenshots.mjs http://localhost:3000` (uses an
-  installed Edge or Chrome through `playwright-core`).
+  installed Edge or Chrome through `playwright-core`). Give a second instance seeded with `--lang fi` (its own
+  `DATABASE_PATH` and `PORT`) as a second address to also take the Finnish set into `docs/screenshots/fi/` with
+  the same file names, for example `node scripts/screenshots.mjs http://localhost:3000 http://localhost:3001`.
 
 Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
