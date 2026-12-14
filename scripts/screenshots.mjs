@@ -128,7 +128,13 @@ async function takeSet(lang, base) {
     await shot(page, 'template-editor', `/templates/${templates[0]}`);
     await page.locator('.schedule-row').getByRole('button', { name: text.edit }).first().click();
     await page.waitForTimeout(500);
-    await page.locator('.schedule-form').scrollIntoViewIfNeeded();
+    // The whole schedule editor, from its section heading to the buttons, in both languages: a taller viewport, and
+    // the image starts just above the section headings ("Template", "Schedules"), so that none is cut in half.
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.locator('.run-grid').evaluate((grid) => {
+      grid.style.scrollMarginTop = '24px';
+      grid.scrollIntoView({ block: 'start' });
+    });
     await shot(page, 'schedule-editor', null);
     await context.close();
   }
