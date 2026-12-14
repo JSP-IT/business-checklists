@@ -59,7 +59,7 @@ describe('working through a checklist', () => {
     });
     renderWithProviders(<AppRoutes />, { path: '/checklists/7' });
 
-    expect(await screen.findByText('1 required items are still open.')).toBeInTheDocument();
+    expect(await screen.findByText('1 required item is still open.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Complete checklist/ })).toBeDisabled();
     await userEvent.click(screen.getByRole('checkbox', { name: 'Mark “Unlock the door” as done' }));
 
