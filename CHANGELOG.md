@@ -6,11 +6,18 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-14
+
 ### Fixed
 
 - Counts of one use the singular in both languages, for example "1 aktiivinen aikataulu" and "1 active schedule"
   instead of "1 aktiivista aikataulua" and "1 active schedules" on the templates page, and likewise for checklists,
   items, required items left, templates in a category and the days to complete a schedule.
+
+### Changed
+
+- The README screenshots now also come in Finnish (`docs/screenshots/fi/`), taken by the same script run.
+- Development tools: @testing-library/user-event 14.6.15, jsdom 31.1.0 and @types/node 26.6.12.
 
 ## [0.8.1] - 2026-12-13
 
@@ -183,7 +190,8 @@ First release.
 - SQLite storage with automatic migrations, Finnish and English sample data (`npm run seed`), Docker image and
   Compose example.
 
-[Unreleased]: https://github.com/JSP-IT/business-checklists/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/JSP-IT/business-checklists/compare/v0.8.2...HEAD
+[0.8.2]: https://github.com/JSP-IT/business-checklists/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/JSP-IT/business-checklists/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/JSP-IT/business-checklists/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/JSP-IT/business-checklists/compare/v0.6.0...v0.7.0

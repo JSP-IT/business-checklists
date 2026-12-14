@@ -1,6 +1,6 @@
 {
   "name": "business-checklists",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "private": true,
   "description": "Self-hosted checklists for recurring business routines: templates, schedules, assignments, completion history and PDF/CSV export.",
   "license": "MIT",
