@@ -6,6 +6,12 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Fixed
+
+- Counts of one use the singular in both languages, for example "1 aktiivinen aikataulu" and "1 active schedule"
+  instead of "1 aktiivista aikataulua" and "1 active schedules" on the templates page, and likewise for checklists,
+  items, required items left, templates in a category and the days to complete a schedule.
+
 ## [0.8.1] - 2026-12-13
 
 ### Changed

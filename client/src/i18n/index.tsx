@@ -30,7 +30,14 @@ function initialLocale(): Locale {
   return typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('fi') ? 'fi' : 'en';
 }
 
+/**
+ * Translates a message. When `count` (or `n`) is 1 and the message has a singular form under `<key>.one`, that form is
+ * used: "1 active schedule", "1 aktiivinen aikataulu".
+ */
 export function translate(locale: Locale, key: MessageKey, vars?: Record<string, string | number>): string {
+  const amount = vars?.count ?? vars?.n;
+  const one = `${key}.one`;
+  if (amount === 1 && one in en) key = one as MessageKey;
   let s: string = dictionaries[locale][key] ?? en[key] ?? key;
   if (vars) for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, String(v));
   return s;

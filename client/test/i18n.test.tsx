@@ -18,4 +18,19 @@ describe('localization', () => {
     expect(translate('en', 'common.pageOf', { page: 2, pages: 5 })).toBe('Page 2 of 5');
     expect(translate('fi', 'checklist.progress', { done: 3, total: 7 })).toBe('3/7 tehty');
   });
+
+  it('uses the singular form for one', () => {
+    expect(translate('fi', 'templates.schedules', { count: 1 })).toBe('1 aktiivinen aikataulu');
+    expect(translate('fi', 'templates.schedules', { count: 2 })).toBe('2 aktiivista aikataulua');
+    expect(translate('en', 'templates.schedules', { count: 1 })).toBe('1 active schedule');
+    expect(translate('en', 'templates.schedules', { count: 0 })).toBe('0 active schedules');
+    expect(translate('fi', 'common.results', { count: 1 })).toBe('1 tarkistuslista');
+    expect(translate('en', 'run.requiredLeft', { count: 1 })).toBe('1 required item is still open.');
+    expect(translate('fi', 'schedule.sum.due', { n: 1 })).toBe('aikaa 1 päivä');
+    expect(translate('en', 'schedule.sum.due', { n: 3 })).toBe('due in 3 days');
+  });
+
+  it('has a plural message for every singular form', () => {
+    for (const k of Object.keys(en).filter((key) => key.endsWith('.one'))) expect(Object.keys(en), k).toContain(k.slice(0, -4));
+  });
 });
