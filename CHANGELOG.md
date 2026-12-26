@@ -15,6 +15,13 @@ All notable changes to this project are documented in this file. The format is b
   from the server's log.
 - The example data that JSP-IT Business Suite adds has the two tasks that Contract Reminder and Document Expiry Tracker
   say they have sent here, and the suite can link them from those apps.
+- Today on the JSP-IT Business Suite dashboard can tell your own checklists from the shared ones and those of others.
+
+### Fixed
+
+- Today on the JSP-IT Business Suite dashboard gets the same overdue checklists and checklists due today that this app
+  counts. Managers and administrators did not see there the checklists assigned to other people. Employees still see only
+  their own and the shared ones, and calendar subscriptions do not change.
 
 ## [0.8.3] - 2026-12-26
 

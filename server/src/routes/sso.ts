@@ -201,7 +201,10 @@ export async function registerSsoRoutes(app: FastifyInstance, ctx: AppContext): 
     };
   });
 
-  /** The person's agenda for the suite's calendars: `?from=YYYY-MM-DD&to=YYYY-MM-DD` (at most 92 days) `&tz=<zone>`. */
+  /**
+   * The person's agenda for the suite's calendars: `?from=YYYY-MM-DD&to=YYYY-MM-DD` (at most 92 days) `&tz=<zone>`. With
+   * `&scope=all`, for the dashboard's Today, everything that the app's own numbers count for the person.
+   */
   app.get('/api/suite/agenda', suite, async (req, reply) => {
     const person = await suitePerson(req, reply);
     if (!person) return reply;
@@ -212,7 +215,7 @@ export async function registerSsoRoutes(app: FastifyInstance, ctx: AppContext): 
       app: APP_ID,
       from: range.from,
       to: range.to,
-      items: suiteAgendaItems(ctx, person.user, person.lang, ctx.config.publicUrl ?? '', range),
+      items: suiteAgendaItems(ctx, person.user, person.lang, ctx.config.publicUrl ?? '', range, q.scope === 'all'),
     };
   });
 

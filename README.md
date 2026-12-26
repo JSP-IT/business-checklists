@@ -446,12 +446,14 @@ Then set `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `PUBLIC_URL` 
   others on checklists the person is responsible for. It is authenticated like the summary, for every role. See
   [Notifications and messages](#notifications-and-messages-in-the-suite).
 - **Suite feed.** `GET /api/suite/feed?date=YYYY-MM-DD&tz=<IANA zone>` gives the suite dashboard's "Today" feed the
-  person's own and shared open checklists due on the day, and the checklists the person can see that were completed
-  during the day (up to now), with who completed them. Without `date` and `tz` the day is today in the server's time
+  open checklists due on the day and the checklists completed during it (up to now), with who completed them: all that
+  the person can see in the app, each marked as the person's own or not. Without `date` and `tz` the day is today in the server's time
   zone. It is authenticated like the summary.
 - **Suite agenda.** `GET /api/suite/agenda?from=YYYY-MM-DD&to=YYYY-MM-DD&tz=<IANA zone>` gives the suite's calendars
-  the person's agenda of up to 92 days: the same checklists as the feed's agenda on every day of the range, and the
-  checklists that the schedules will create, so recurring checklists show up in advance. A checklist keeps its id
+  the person's agenda of up to 92 days: their own and the shared open checklists, and those that the schedules will
+  create, so recurring checklists show up in advance. With `scope=all`, for the dashboard's Today, it has every checklist
+  the person can see, by the same rule as the numbers of the summary. An overdue checklist stays until it is done. A
+  checklist keeps its id
   when its schedule creates it, and has the feed's id on the same day. It is authenticated like the summary.
 - **Suite demo data.** `GET /api/suite/demo` tells anyone with a role whether demo data is there; `POST` (with an
   optional `?tz=<IANA zone>`) adds a fresh set and `DELETE` removes it, for administrators only. The demo is a small

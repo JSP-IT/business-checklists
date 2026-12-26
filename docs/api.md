@@ -164,26 +164,33 @@ Accept-Language: en
   "app": "business-checklists",
   "date": "2026-12-07",
   "items": [
-    { "id": "checklist:12:due", "kind": "agenda", "time": "2026-12-07T00:00:00+02:00", "allDay": true, "title": "Checklist due: Opening routine", "detail": "Your checklist, 2 of 6 items done", "tone": "warning", "url": "https://checklists.example.com/checklists/12" },
-    { "id": "checklist:9:completed", "kind": "activity", "time": "2026-12-07T08:41:12+02:00", "allDay": false, "title": "Checklist completed: Cash register check", "detail": "Completed by Shop Employee", "tone": "good", "url": "https://checklists.example.com/checklists/9" }
+    { "id": "checklist:12:due", "kind": "agenda", "time": "2026-12-07T00:00:00+02:00", "allDay": true, "title": "Checklist due: Opening routine", "detail": "Your checklist, 2 of 6 items done", "tone": "warning", "url": "https://checklists.example.com/checklists/12", "mine": true },
+    { "id": "checklist:9:completed", "kind": "activity", "time": "2026-12-07T08:41:12+02:00", "allDay": false, "title": "Checklist completed: Cash register check", "detail": "Completed by Shop Employee", "tone": "good", "url": "https://checklists.example.com/checklists/9", "mine": false }
   ]
 }
 ```
 
-- `agenda` (all day): open checklists due on the date that are the person's own or shared with the team, own ones
-  first, and on a later date also the checklists that the schedules will create (see the agenda below). `tone` is
-  `danger` for a date before today in `tz`, `warning` for today and `neutral` for later dates. A checklist of a
+- `agenda` (all day): open checklists due on the date that the person can see like in the checklist list (employees:
+  their own and shared ones; managers and admins: all), own ones first, then shared ones, and on a later date also the checklists that the schedules will create (see the agenda below). `tone` is
+  `danger` for a date before today in `tz`, `warning` for today and `neutral` for later dates; the title of an overdue one says so. A checklist of a
   schedule has the id `schedule:<schedule id>:<occurrence date>`, other checklists `checklist:<id>:due`.
 - `activity` (`good`): checklists completed during the day, up to now, that the person can see like in the
-  checklist list (employees: their own and shared ones; managers and admins: all), with who completed them.
+  checklist list, with who completed them.
+- `mine` is `true` for a checklist that is assigned to the person or that they completed, compared by the user, and
+  `false` for a shared one and another person's.
 - At most 50 items, sorted by `time`. Titles are cut to 160 characters.
 
 ## JSP-IT Business Suite agenda
 
 `GET /api/suite/agenda` gives the suite's calendars the person's checklists of a range of days. It is authenticated
-like the summary, with the same errors and the same visibility as the feed's agenda. `from` and `to` (`YYYY-MM-DD`,
+like the summary, with the same errors. `from` and `to` (`YYYY-MM-DD`,
 inclusive, `to` not before `from`, at most 92 days) are required; `tz` (an IANA time zone) defines the days and
 defaults to the server's time zone. Anything else gives `400` with `error: "validation"`.
+
+`scope` (optional) chooses whose checklists. Without it there are the person's own and the shared ones, for a personal
+calendar. `scope=all`, which the dashboard's Today uses, gives every checklist that the person can see in the app, as in
+the feed: with it the items before today are as many as the summary's `overdue`, and the items of today as many as
+`due_today`, as long as the range covers them. Any other value is ignored.
 
 ```
 GET /api/suite/agenda?from=2026-12-01&to=2026-12-31&tz=Europe/Helsinki
@@ -198,19 +205,21 @@ Accept-Language: en
   "from": "2026-12-01",
   "to": "2026-12-31",
   "items": [
-    { "id": "checklist:12:due", "kind": "agenda", "time": "2026-12-07T00:00:00+02:00", "allDay": true, "title": "Checklist due: Opening routine", "detail": "Your checklist, 2 of 6 items done", "tone": "warning", "url": "https://checklists.example.com/checklists/12" },
-    { "id": "schedule:3:2026-12-11", "kind": "agenda", "time": "2026-12-11T00:00:00+02:00", "allDay": true, "title": "Checklist due: Weekly office maintenance", "detail": "Shared with the team, recurring, 5 items", "tone": "neutral", "url": "https://checklists.example.com/templates/7" }
+    { "id": "checklist:12:due", "kind": "agenda", "time": "2026-12-07T00:00:00+02:00", "allDay": true, "title": "Checklist due: Opening routine", "detail": "Your checklist, 2 of 6 items done", "tone": "warning", "url": "https://checklists.example.com/checklists/12", "mine": true },
+    { "id": "schedule:3:2026-12-11", "kind": "agenda", "time": "2026-12-11T00:00:00+02:00", "allDay": true, "title": "Checklist due: Weekly office maintenance", "detail": "Shared with the team, recurring, 5 items", "tone": "neutral", "url": "https://checklists.example.com/templates/7", "mine": false }
   ]
 }
 ```
 
 - Every item is an all-day `agenda` item at the start of its due date in `tz`, as in the feed: the open checklists
-  due in the range that are the person's own or shared, and the checklists that active schedules of active templates
+  due in the range, and the checklists that active schedules of active templates
   will create after today and that will be due in the range (recurring checklists expanded). Those link to their
   template until the schedule creates them.
 - Ids are stable: a checklist of a schedule is `schedule:<schedule id>:<occurrence date>` before and after the
   schedule creates it, and every item has the same id as in the feed of its day.
-- At most 500 items, sorted by `time` and then `id`.
+- An open checklist stays on its due date with the tone `danger` until it is completed or cancelled. With `scope=all` its
+  title says that it is overdue; without it the title stays the same, as calendars keep it.
+- At most 500 items, sorted by `time` and then `id`: the first ones, or with `scope=all` the ones nearest to now.
 
 ## JSP-IT Business Suite demo data
 

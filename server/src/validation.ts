@@ -32,9 +32,12 @@ export const timeZone = z.string().max(64).refine(isTimeZone, 'Unknown time zone
 /** Query of the JSP-IT Business Suite feed: the day and the time zone that defines it, both optional. */
 export const suiteFeedQuery = z.object({ date: isoDate.optional(), tz: timeZone.optional() });
 
-/** Query of the JSP-IT Business Suite agenda: the first and last day (inclusive, at most 92 days) and an optional zone. */
+/**
+ * Query of the JSP-IT Business Suite agenda: the first and last day (inclusive, at most 92 days), an optional zone, and
+ * `scope`, of which only `all` means anything.
+ */
 export const suiteAgendaQuery = z
-  .object({ from: isoDate, to: isoDate, tz: timeZone.optional() })
+  .object({ from: isoDate, to: isoDate, tz: timeZone.optional(), scope: z.unknown().optional() })
   .superRefine((q, ctx) => {
     if (q.to < q.from) ctx.addIssue({ code: 'custom', path: ['to'], message: 'Must not be before from' });
     else if (daysBetween(q.from, q.to) + 1 > MAX_AGENDA_DAYS) ctx.addIssue({ code: 'custom', path: ['to'], message: `At most ${MAX_AGENDA_DAYS} days` });

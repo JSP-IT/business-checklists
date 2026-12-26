@@ -313,8 +313,9 @@ export interface ProjectedChecklist {
   itemCount: number;
   occurrenceDate: string;
   dueDate: string;
-  /** Shared with the team rather than the person's own. */
-  shared: boolean;
+  /** Who will be responsible; null when it will be shared with the team. */
+  assigneeId: number | null;
+  assigneeName: string | null;
 }
 
 interface ScheduleRow {
@@ -478,10 +479,10 @@ export class ScheduleService {
 
   /**
    * The checklists that the active schedules will create after today and that are due from `from` to `to` (dates,
-   * inclusive), for the JSP-IT Business Suite agenda: those of the user and the shared ones. A schedule whose responsible
-   * person was deactivated creates shared checklists, so those count as shared.
+   * inclusive), for the JSP-IT Business Suite agenda: those of the user and the shared ones, or everyone's when `userId`
+   * is null. A schedule whose responsible person was deactivated creates shared checklists, so those count as shared.
    */
-  projected(userId: number, from: string, to: string): ProjectedChecklist[] {
+  projected(userId: number | null, from: string, to: string): ProjectedChecklist[] {
     const today = this.today();
     const rows = this.db
       .prepare(
@@ -491,9 +492,9 @@ export class ScheduleService {
            JOIN templates t ON t.id = s.template_id AND t.archived_at IS NULL
            JOIN template_versions v ON v.template_id = t.id AND v.version = t.current_version
            LEFT JOIN users u ON u.id = s.assignee_id
-          WHERE s.active = 1 AND (s.assignee_id IS NULL OR s.assignee_id = ? OR u.disabled = 1)`,
+          WHERE s.active = 1 AND (? IS NULL OR s.assignee_id IS NULL OR s.assignee_id = ? OR u.disabled = 1)`,
       )
-      .all(userId) as unknown as (ScheduleRow & { title: string; item_count: number })[];
+      .all(userId, userId) as unknown as (ScheduleRow & { title: string; item_count: number })[];
     const out: ProjectedChecklist[] = [];
     for (const r of rows) {
       const s = this.map(r);
@@ -511,7 +512,8 @@ export class ScheduleService {
           itemCount: r.item_count,
           occurrenceDate: date,
           dueDate: addDays(date, s.dueOffsetDays),
-          shared,
+          assigneeId: shared ? null : r.assignee_id,
+          assigneeName: shared ? null : r.assignee_name,
         });
       }
     }
@@ -1082,27 +1084,33 @@ export class ChecklistService {
   }
 
   /**
-   * For the JSP-IT Business Suite feed and agenda: the open checklists due from `from` to `to` (dates, inclusive) that are
-   * the actor's own or shared, by due date, own ones first. At most `limit`.
+   * For the JSP-IT Business Suite feed and agenda: the open checklists due from `from` to `to` (dates, inclusive), by due
+   * date. With `all` every one that the actor can see, by the same rule as `counts`; otherwise the actor's own and the
+   * shared ones. At most `limit`.
    */
-  dueBetween(actor: Actor, from: string, to: string, limit: number): ChecklistSummary[] {
+  dueBetween(actor: Actor, from: string, to: string, limit: number, all: boolean): ChecklistSummary[] {
     return this.summaries(
       actor,
-      "k.status = 'open' AND k.due_date >= ? AND k.due_date <= ? AND (k.assignee_id = ? OR k.assignee_id IS NULL)",
-      'k.due_date, k.assignee_id IS NULL, k.id',
+      "k.status = 'open' AND k.due_date >= ? AND k.due_date <= ? AND (? OR k.assignee_id = ? OR k.assignee_id IS NULL)",
+      'k.due_date, k.id',
       limit,
       from,
       to,
+      all ? 1 : 0,
       actor.id,
     );
   }
 
   /**
    * For the JSP-IT Business Suite feed: the checklists the actor can see that were completed from `from` (inclusive) to
-   * `to` (exclusive), both UTC timestamps. At most `limit`.
+   * `to` (exclusive), both UTC timestamps, and whether they are the actor's: responsible for it, or completed it. At
+   * most `limit`.
    */
-  completedBetween(actor: Actor, from: string, to: string, limit: number): ChecklistSummary[] {
-    return this.summaries(actor, "k.status = 'completed' AND k.completed_at >= ? AND k.completed_at < ?", 'k.completed_at, k.id', limit, from, to);
+  completedBetween(actor: Actor, from: string, to: string, limit: number): (ChecklistSummary & { mine: boolean })[] {
+    const completedBy = this.db.prepare('SELECT completed_by AS id FROM checklists WHERE id = ?');
+    return this.summaries(actor, "k.status = 'completed' AND k.completed_at >= ? AND k.completed_at < ?", 'k.completed_at, k.id', limit, from, to).map(
+      (c) => ({ ...c, mine: c.assigneeId === actor.id || (completedBy.get(c.id) as { id: number | null }).id === actor.id }),
+    );
   }
 
   /**
