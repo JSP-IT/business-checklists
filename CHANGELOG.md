@@ -31,6 +31,7 @@ All notable changes to this project are documented in this file. The format is b
   their own and the shared ones, and calendar subscriptions do not change.
 - On small screens the ends of the rows on the *Users* and *History* pages, such as the buttons, could be outside the screen,
   and the page of a template scrolled sideways. Everything now fits, or the table scrolls by itself.
+- A grey smudge in the top left corner is gone: it was the shadow of the hidden link that skips to the content.
 
 ## [0.8.3] - 2026-12-26
 

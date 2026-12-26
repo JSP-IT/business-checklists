@@ -185,10 +185,10 @@ a:hover {
   color: var(--primary);
   padding: 10px 16px;
   border-radius: var(--radius-sm);
-  box-shadow: var(--shadow-lg);
 }
 .skip-link:focus {
   top: 12px;
+  box-shadow: var(--shadow-lg);
 }
 
 .muted {
