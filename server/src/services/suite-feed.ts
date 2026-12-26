@@ -1,4 +1,4 @@
-// The person's day in this app for the JSP-IT Business Suite dashboard's "Today" feed, and their agenda of a range of
+// The person's day in this app for the Business Suite dashboard's "Today" feed, and their agenda of a range of
 // days for the suite's calendars (integration contract version 1).
 import type { SessionUser } from '../auth/sessions.ts';
 import { fill, type Lang } from '../export/labels.ts';
@@ -191,7 +191,7 @@ export function suiteFeedItems(ctx: AppContext, user: SessionUser, lang: Lang, p
 }
 
 /**
- * The person's agenda for the JSP-IT Business Suite calendar: every day from `range.from` to `range.to`, as in the feed's
+ * The person's agenda for the Business Suite calendar: every day from `range.from` to `range.to`, as in the feed's
  * agenda, with recurring checklists expanded. At most 500 items, sorted by time and then id. Without `all` only the
  * person's own and shared checklists, the first ones; with `all` what the app's numbers count, the nearest to now.
  */

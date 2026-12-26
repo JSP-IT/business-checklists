@@ -1,4 +1,4 @@
-// Moving the organization's data to another JSP-IT Business Suite installation: GET /api/suite/export gives every
+// Moving the organization's data to another Business Suite installation: GET /api/suite/export gives every
 // piece of the organization's own content as one document, GET /api/suite/import tells whether the app can take one,
 // and POST /api/suite/import loads it into an empty app (integration contract version 1).
 //

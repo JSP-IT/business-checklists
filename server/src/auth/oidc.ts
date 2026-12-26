@@ -1,4 +1,4 @@
-// Single sign-on through an OpenID Connect provider, such as the Keycloak of JSP-IT Business Suite: the authorization
+// Single sign-on through an OpenID Connect provider, such as the Keycloak of Business Suite: the authorization
 // code flow with PKCE, state and nonce (openid-client), and checking the provider's access tokens for the suite's
 // summary endpoint (jose). See the suite's integration contract, version 1.
 import { randomBytes } from 'node:crypto';
@@ -20,7 +20,7 @@ export interface Identity {
 export class OidcUnavailableError extends Error {}
 
 /**
- * The person's own tokens from the provider, kept with their session for calls to the JSP-IT Business Suite
+ * The person's own tokens from the provider, kept with their session for calls to the Business Suite
  * dashboard. Never sent to the browser and never logged.
  */
 export interface ProviderTokens {
@@ -95,7 +95,7 @@ export interface PendingLogin {
   nonce: string;
   verifier: string;
   next: string;
-  /** The language that JSP-IT Business Suite's link asked for (`lang`), else null. */
+  /** The language that Business Suite's link asked for (`lang`), else null. */
   lang: 'fi' | 'en' | null;
   created: number;
 }

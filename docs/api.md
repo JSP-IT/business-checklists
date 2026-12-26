@@ -6,7 +6,7 @@ The web client talks to the server through this JSON API. You can use it for scr
 - **Authentication:** sign in with `POST /api/auth/login`. The server sets the `bc_session` cookie, which you send
   with every following request.
 - **CSRF:** every `POST`, `PUT`, `PATCH` and `DELETE` request must carry the header
-  `X-Requested-With: business-checklists`. Requests without it are rejected with `403`. The JSP-IT Business Suite
+  `X-Requested-With: business-checklists`. Requests without it are rejected with `403`. The Business Suite
   endpoints under `/api/suite/` use a bearer token instead of the session cookie and need no such header.
 - **Dates** are `YYYY-MM-DD` in the server's local time zone. **Timestamps** are ISO 8601 in UTC.
 - **Roles:** *employee* < *manager* < *admin*. The column *Role* gives the lowest role that may call the endpoint.
@@ -52,9 +52,9 @@ These are outside `/api` and available when `OIDC_ISSUER` is set (otherwise `404
 | GET | `/auth/oidc/callback` | The provider returns here (`PUBLIC_URL/auth/oidc/callback`). Starts a session and redirects to `next`, or shows why sign-in failed (`400`, `403` or `503`). |
 | POST | `/auth/oidc/backchannel-logout` | The provider tells that a session has ended there (OpenID Connect Back-Channel Logout 1.0): a form with `logout_token`. Ends the app's sessions of the token's `sid`, or without it all the single sign-on sessions of its `sub`. `200` with an empty body, also when there were none; `400` with `error: "invalid_request"` for a token that is not valid; `503` with `error: "unavailable"` when the provider's keys cannot be read. |
 
-## JSP-IT Business Suite summary
+## Business Suite summary
 
-`GET /api/suite/summary` gives the [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) dashboard the
+`GET /api/suite/summary` gives the [Business Suite](https://github.com/JSP-IT/jsp-business-suite) dashboard the
 person's numbers (integration contract version 1). It needs single sign-on (`404` otherwise) and a bearer access
 token of the provider whose audience includes the app's client; it uses no session cookie or CSRF header. The
 role comes from the token. `Accept-Language` chooses Finnish or English labels.
@@ -83,7 +83,7 @@ checklists. `overdue` and `due_today` are `neutral` when zero. Errors: `401` wit
 missing or invalid token, `403` for a person without a role in the app or a disabled user, `503` when the provider
 cannot be reached.
 
-## JSP-IT Business Suite notifications
+## Business Suite notifications
 
 `GET /api/suite/notifications` gives the suite dashboard's bell and notification panel what the person must do or
 know in this app. It is authenticated like the summary, with the same errors, and every role may use it. `since`
@@ -146,7 +146,7 @@ messages. It asks these routes with the session cookie; the server asks the dash
 
 Both routes are rate-limited (600 requests a minute per client address and route).
 
-## JSP-IT Business Suite feed
+## Business Suite feed
 
 `GET /api/suite/feed` gives the suite dashboard's "Today" feed the person's checklists for a day. It is
 authenticated like the summary above, with the same errors. `date` (`YYYY-MM-DD`) and `tz` (an IANA time zone such
@@ -181,7 +181,7 @@ Accept-Language: en
   `false` for a shared one and another person's.
 - At most 50 items, sorted by `time`. Titles are cut to 160 characters.
 
-## JSP-IT Business Suite agenda
+## Business Suite agenda
 
 `GET /api/suite/agenda` gives the suite's calendars the person's checklists of a range of days. It is authenticated
 like the summary, with the same errors. `from` and `to` (`YYYY-MM-DD`,
@@ -222,7 +222,7 @@ Accept-Language: en
   title says that it is overdue; without it the title stays the same, as calendars keep it.
 - At most 500 items, sorted by `time` and then `id`: the first ones, or with `scope=all` the ones nearest to now.
 
-## JSP-IT Business Suite demo data
+## Business Suite demo data
 
 `/api/suite/demo` lets the suite fill the app with example data and remove it again. It is authenticated like the
 summary. `GET` needs any role in the app; `POST` and `DELETE` need the `admin` role (`403` otherwise). All three
@@ -264,7 +264,7 @@ link them there; a checklist that is gone is left out, and without demo data the
 - Demo users have no password and no single sign-on subject, and cannot sign in: password sign-in refuses them even
   if an administrator sets a password, and single sign-on never links a person to them by email address.
 
-## JSP-IT Business Suite tasks
+## Business Suite tasks
 
 Other apps of the suite send tasks here, for example Meeting Minutes its action items. A task becomes a new one-off
 checklist (not from a template or schedule) with one item. The endpoints are authenticated like the summary, with
@@ -395,7 +395,7 @@ Authorization: Bearer <access token>
   completed (UTC), or `null` unless `status` is `done`; a reopened checklist is `open` again. `title`, `url` and
   `assignee` are as in the `POST` answer, as the checklist is now.
 
-## JSP-IT Business Suite export and import
+## Business Suite export and import
 
 The suite moves an organization's data from one installation to another (for example from a hosted suite to its own
 server) with these endpoints: its dashboard gathers every app's export into one package and later feeds it to the

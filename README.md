@@ -4,7 +4,7 @@
 [![Release](https://img.shields.io/github/v/release/JSP-IT/business-checklists)](https://github.com/JSP-IT/business-checklists/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-> **Part of [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite)**: JSP-IT business apps as one self-hosted suite, with single sign-on, a shared dashboard and one Docker Compose setup. Business Checklists also works on its own, as described below.
+> **Part of [Business Suite](https://github.com/JSP-IT/jsp-business-suite)**: JSP-IT business apps as one self-hosted suite, with single sign-on, a shared dashboard and one Docker Compose setup. Business Checklists also works on its own, as described below.
 
 A self-hosted application for **recurring business routines**: opening and closing procedures, weekly cleaning,
 monthly reporting, quarterly safety checks and annual inspections. Write a routine once as a **template**, give it
@@ -17,7 +17,7 @@ Everything runs on your own server with a single SQLite file. No external AI ser
 
 ![Today view with counts, the employee's own checklists, shared and overdue checklists](docs/screenshots/dashboard.png)
 
-> **Status: v0.8.3.** Tells the [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) dashboard's notification bell about checklists given to the person, their checklists due today or late and comments on them, and shows the suite's bell and the administrators' messages in the app. Version 0.7.0 added telling the other apps of the suite how the tasks they sent are doing, 0.6.0 moving all the data to another suite installation, 0.5.0 tasks from the other apps of the suite, such as the action items of Meeting Minutes, 0.4.0 the agenda for the suite's calendars and removable demo data, 0.3.0 the suite dashboard's feed and 0.2.0 single sign-on (OpenID Connect). See the [changelog](CHANGELOG.md).
+> **Status: v0.9.0.** One language and one sign-out with the suite, and an isolated mode for closed networks. Tells the [Business Suite](https://github.com/JSP-IT/jsp-business-suite) dashboard's notification bell about checklists given to the person, their checklists due today or late and comments on them, and shows the suite's bell and the administrators' messages in the app. Version 0.7.0 added telling the other apps of the suite how the tasks they sent are doing, 0.6.0 moving all the data to another suite installation, 0.5.0 tasks from the other apps of the suite, such as the action items of Meeting Minutes, 0.4.0 the agenda for the suite's calendars and removable demo data, 0.3.0 the suite dashboard's feed and 0.2.0 single sign-on (OpenID Connect). See the [changelog](CHANGELOG.md).
 
 ## Contents
 
@@ -30,7 +30,7 @@ Everything runs on your own server with a single SQLite file. No external AI ser
 - [Recurrence rules](#recurrence-rules)
 - [Configuration](#configuration)
 - [Roles and permissions](#roles-and-permissions)
-- [Single sign-on and JSP-IT Business Suite](#single-sign-on-and-jsp-it-business-suite)
+- [Single sign-on and Business Suite](#single-sign-on-and-business-suite)
 - [Architecture](#architecture)
 - [Security](#security)
 - [Backup and restore](#backup-and-restore)
@@ -71,8 +71,8 @@ Everything runs on your own server with a single SQLite file. No external AI ser
 - **Single sign-on**: optional sign-in through an OpenID Connect provider such as Keycloak, and a summary, the
   day's checklists, an agenda, removable demo data, tasks from the other apps, the suite's notification bell and
   administrators' messages, and moving to another installation for
-  [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite). See
-  [Single sign-on and JSP-IT Business Suite](#single-sign-on-and-jsp-it-business-suite).
+  [Business Suite](https://github.com/JSP-IT/jsp-business-suite). See
+  [Single sign-on and Business Suite](#single-sign-on-and-business-suite).
 
 ## Screenshots
 
@@ -105,7 +105,7 @@ Open <http://localhost:3000>. On the first visit the app asks you to create the 
 The database lives in the `business-checklists-data` volume.
 
 Ready-made images for `linux/amd64` and `linux/arm64` are published with each release as
-`ghcr.io/jsp-it/business-checklists:<version>` (for example `0.8.3`, or `0.8` for the latest 0.8 release).
+`ghcr.io/jsp-it/business-checklists:<version>` (for example `0.9.0`, or `0.9` for the latest 0.9 release).
 
 To try it with sample data instead, load it before creating any account (`--lang fi` loads the Finnish
 version):
@@ -129,7 +129,7 @@ Download `business-checklists-vX.Y.Z.tar.gz` from [Releases](https://github.com/
 check it against `SHA256SUMS`, then:
 
 ```bash
-tar xzf business-checklists-v0.8.3.tar.gz && cd business-checklists-v0.8.3
+tar xzf business-checklists-v0.9.0.tar.gz && cd business-checklists-v0.9.0
 npm ci --omit=dev --workspace=server
 cd server && NODE_ENV=production COOKIE_SECURE=false node dist/index.js
 ```
@@ -214,7 +214,7 @@ All endpoints are listed in [docs/api.md](docs/api.md).
 
 ## Operating Modes and Deployment Options
 
-Business Checklists works on its own, without JSP-IT Business Suite: one server with its own accounts, used with a
+Business Checklists works on its own, without Business Suite: one server with its own accounts, used with a
 browser. That is the default, and until you set up single sign-on or the suite it connects to no other server.
 
 | Mode | Support | In this app |
@@ -223,7 +223,7 @@ browser. That is the default, and until you set up single sign-on or the suite i
 | Server | Supported | The only way to run it: one process or container, with its SQLite file. |
 | Local | Not supported | Routines are shared by many people, so nothing is kept only in one browser. The server itself can run on your own computer. |
 | Offline | Not supported | Ticking an item needs a connection to the app's server. The internet is not needed. |
-| Isolated | Supported **from the next release** | `ISOLATED_MODE=true` stops every outbound connection. See [Isolated mode](#isolated-mode). |
+| Isolated | Supported | `ISOLATED_MODE=true` stops every outbound connection. See [Isolated mode](#isolated-mode). |
 | Headless | Not applicable | There is no command-line tool, as people do the ticking. Scripts can use the [JSON API](#using-the-api). |
 | Suite-integrated | Supported | Single sign-on, the dashboard, and tasks from other apps. See [Integrations](#integrations-with-other-jsp-it-applications). |
 
@@ -232,7 +232,7 @@ browser. That is the default, and until you set up single sign-on or the suite i
 | Needs a server | Yes, your own: Docker, or Node.js 24. One process per database. |
 | Internet | Not needed in use, when the single sign-on provider and the dashboard are in your own network or not used |
 | Local network | From the browsers to the server |
-| Sign-in | Email and password, [single sign-on](#single-sign-on-and-jsp-it-business-suite), or both |
+| Sign-in | Email and password, [single sign-on](#single-sign-on-and-business-suite), or both |
 | Where the data is | In one SQLite file on the server (`DATABASE_PATH`; in Docker the volume `business-checklists-data`) |
 | Data this app owns | Templates and their versions, schedules, checklists with their notes, comments and history, and categories |
 | Synchronization | None. Every browser uses the same server. |
@@ -303,9 +303,9 @@ deadlines, and only the suite's dashboard is called from here.
 | --- | --- | --- | --- |
 | Meeting Minutes, Contract Reminder, Document Expiry Tracker, Handover Log, Business Calendar | **Tasks**, to this app | In: title, details, due date, responsible person's email, and the source's title and link. Back, when the other app asks: open, done or cancelled. | Single sign-on in both; `SUITE_TASK_URLS` in the sending app |
 | Business Calendar, Meeting Minutes | **Deadlines**, from this app | Titles, due dates and links of the checklists the person sees, also coming ones of schedules | Single sign-on in both; `SUITE_AGENDA_URLS` in the other app |
-| JSP-IT Business Suite | **Dashboard**, from this app | The person's counts, checklists of the day and notifications | Single sign-on |
-| JSP-IT Business Suite | **Bell and messages**, to this app | Number of unread notifications, and the administrators' messages | Single sign-on, `SUITE_URL` |
-| JSP-IT Business Suite | **Example data, export and import**, both ways | Example records; all of the app's own data as one JSON document | Single sign-on, administrator |
+| Business Suite | **Dashboard**, from this app | The person's counts, checklists of the day and notifications | Single sign-on |
+| Business Suite | **Bell and messages**, to this app | Number of unread notifications, and the administrators' messages | Single sign-on, `SUITE_URL` |
+| Business Suite | **Example data, export and import**, both ways | Example records; all of the app's own data as one JSON document | Single sign-on, administrator |
 
 **Files:** checklists as PDF and CSV and the history as CSV, for any program. There is no file import in the app.
 
@@ -319,7 +319,7 @@ deadline from Contract Reminder, and the checklist here is due on the last day t
 **Deadlines side by side.** Business Calendar shows Monday's opening checklist beside the day's meetings and bookings.
 
 - **Configuration:** here only single sign-on and `SUITE_URL`; the addresses of this app are set in the apps that call it.
-  See [Configuration](#configuration) and [Single sign-on and JSP-IT Business Suite](#single-sign-on-and-jsp-it-business-suite).
+  See [Configuration](#configuration) and [Single sign-on and Business Suite](#single-sign-on-and-business-suite).
 - **Sign-in and roles:** every call has the signed-in person's own access token, and that person's role here applies.
   Everyone with a role may send a task; an employee's task always goes to the employee, while managers and
   administrators can give it to anyone. There are no shared service accounts.
@@ -376,12 +376,12 @@ All settings are environment variables; see [.env.example](.env.example).
 | `TZ` | system | Time zone that decides what "today" is for schedules and overdue checklists |
 | `LOG_LEVEL` | `info` | `fatal`, `error`, `warn`, `info`, `debug` |
 | `PUBLIC_URL` | – | The app's public address, for example `https://checklists.example.com`. Required with `OIDC_ISSUER`: the sign-in redirect addresses and the suite summary, feed, agenda and task links are built from it. |
-| `OIDC_ISSUER` | – | Single sign-on provider, for example `https://auth.example.com/realms/jsp-suite`. Turns single sign-on on; needs `PUBLIC_URL`. See [Single sign-on](#single-sign-on-and-jsp-it-business-suite). |
+| `OIDC_ISSUER` | – | Single sign-on provider, for example `https://auth.example.com/realms/jsp-suite`. Turns single sign-on on; needs `PUBLIC_URL`. See [Single sign-on](#single-sign-on-and-business-suite). |
 | `OIDC_CLIENT_ID` | `business-checklists` | The app's client id at the provider. |
 | `OIDC_CLIENT_SECRET` | – | The client secret (or `OIDC_CLIENT_SECRET_FILE`, a file that holds it). |
 | `OIDC_PROVIDER_NAME` | – | Name on the sign-in button, for example `Business Suite`. |
 | `AUTH_LOCAL_LOGIN` | `true` | `false` turns off password sign-in, the first-run setup page and user and password management when single sign-on is on. |
-| `SUITE_URL` | – | Address of the JSP-IT Business Suite dashboard. The link back to it is first in the sidebar, or in the top bar on small screens (on phones on a row of its own). With single sign-on it also turns on the [suite bar](#notifications-and-messages-in-the-suite) (the bell and the administrators' messages). |
+| `SUITE_URL` | – | Address of the Business Suite dashboard. The link back to it is first in the sidebar, or in the top bar on small screens (on phones on a row of its own). With single sign-on it also turns on the [suite bar](#notifications-and-messages-in-the-suite) (the bell and the administrators' messages). |
 | `SUITE_INTERNAL_URL` | `SUITE_URL` | The dashboard's address for calls from this server (the suite bar), for example `http://portal:8080` inside the suite's network. |
 | `ISOLATED_MODE` | `false` | `true`: no connections to other servers at all, whatever the settings above say. `true` or `false`; anything else stops the start. See [Isolated mode](#isolated-mode). |
 
@@ -405,10 +405,10 @@ categories there.
 The server enforces these permissions; the interface only hides what a user cannot do. Checklists assigned to
 someone else are not visible to employees at all.
 
-## Single sign-on and JSP-IT Business Suite
+## Single sign-on and Business Suite
 
 The app can sign people in through an OpenID Connect provider such as Keycloak, Microsoft Entra ID or any other
-standard provider. In [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) this is set up for you:
+standard provider. In [Business Suite](https://github.com/JSP-IT/jsp-business-suite) this is set up for you:
 one sign-in for all the suite's apps, the suite dashboard shows the app's numbers and the person's checklists for
 the day, the dashboard's bell tells them about checklists that need them, the suite's calendars show their checklist
 deadlines, the app shows the suite's bell and the administrators' messages, other apps such as Meeting Minutes send tasks here
@@ -498,7 +498,7 @@ Then set `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `PUBLIC_URL` 
   into an empty app, all or nothing. Administrators only; authenticated like the summary.
 
 See the suite's [integration contract](https://github.com/JSP-IT/jsp-business-suite/blob/main/docs/integration.md)
-and the [API reference](docs/api.md#jsp-it-business-suite-tasks).
+and the [API reference](docs/api.md#business-suite-tasks).
 
 ### Notifications and messages in the suite
 
@@ -539,14 +539,14 @@ banners at the top of the page, each with **Dismiss**. A dismissed message is go
 
 ### Moving to another suite installation
 
-JSP-IT Business Suite moves everything this app holds to another installation, for example from a hosted suite to
+Business Suite moves everything this app holds to another installation, for example from a hosted suite to
 your own server: categories, templates with every version, schedules, checklists with their items, notes and
 comments, the company name and the people they refer to. The suite's dashboard exports the data of every app into
 one package and imports it into the apps of a new, empty installation; the records keep their ids, so links between
 the apps keep working. Demo data, passwords and sessions are not moved. People are matched by email address and
 sign in to the new installation with single sign-on as before. See the
 [suite's README](https://github.com/JSP-IT/jsp-business-suite#readme) and the
-[API reference](docs/api.md#jsp-it-business-suite-export-and-import).
+[API reference](docs/api.md#business-suite-export-and-import).
 
 ## Architecture
 

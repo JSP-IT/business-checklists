@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-26
+
 ### Added
 
 - **Isolated mode** (`ISOLATED_MODE=true`) for an installation without internet or one that is kept apart from every
@@ -13,25 +15,25 @@ All notable changes to this project are documented in this file. The format is b
   suite features are off, people sign in with passwords, and administrators see a badge on every page and a notice
   under *Settings*. When everyone has used single sign-on, the setup page gives an administrator a password with a code
   from the server's log.
-- The example data that JSP-IT Business Suite adds has the two tasks that Contract Reminder and Document Expiry Tracker
+- The example data that Business Suite adds has the two tasks that Contract Reminder and Document Expiry Tracker
   say they have sent here, and the suite can link them from those apps.
-- Today on the JSP-IT Business Suite dashboard can tell your own checklists from the shared ones and those of others.
-- Signing out of JSP-IT Business Suite, or of any of its apps, now signs you out here too. Before, this app stayed signed
+- Today on the Business Suite dashboard can tell your own checklists from the shared ones and those of others.
+- Signing out of Business Suite, or of any of its apps, now signs you out here too. Before, this app stayed signed
   in, also for the next person at a shared computer. Those who run single sign-on without the suite set the back-channel
   logout address at their provider. It works for sign-ins made after the update.
 
 ### Changed
 
-- In Finnish, this app and the others of JSP-IT Business Suite are called by their Finnish names everywhere, as here
+- In Finnish, this app and the others of Business Suite are called by their Finnish names everywhere, as here
   *Tarkistuslistat*. Earlier the names were partly in English.
-- The link back to JSP-IT Business Suite is always in the header and says **Business Suite**, also on a phone, where it was
+- The link back to Business Suite is always in the header and says **Business Suite**, also on a phone, where it was
   only in the menu. The other texts of the app call the suite by the same name.
 
 ### Fixed
 
-- The app follows the language chosen in JSP-IT Business Suite. It opened in its own older language. The language you
+- The app follows the language chosen in Business Suite. It opened in its own older language. The language you
   choose here now also holds on the dashboard and in the other apps.
-- Today on the JSP-IT Business Suite dashboard gets the same overdue checklists and checklists due today that this app
+- Today on the Business Suite dashboard gets the same overdue checklists and checklists due today that this app
   counts. Managers and administrators did not see there the checklists assigned to other people. Employees still see only
   their own and the shared ones, and calendar subscriptions do not change.
 - On small screens the ends of the rows on the *Users* and *History* pages, such as the buttons, could be outside the screen,
@@ -229,7 +231,8 @@ First release.
 - SQLite storage with automatic migrations, Finnish and English sample data (`npm run seed`), Docker image and
   Compose example.
 
-[Unreleased]: https://github.com/JSP-IT/business-checklists/compare/v0.8.3...HEAD
+[Unreleased]: https://github.com/JSP-IT/business-checklists/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/JSP-IT/business-checklists/compare/v0.8.3...v0.9.0
 [0.8.3]: https://github.com/JSP-IT/business-checklists/compare/v0.8.2...v0.8.3
 [0.8.2]: https://github.com/JSP-IT/business-checklists/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/JSP-IT/business-checklists/compare/v0.8.0...v0.8.1

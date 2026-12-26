@@ -66,8 +66,8 @@ describe('names of the apps', () => {
       return text.slice(text.indexOf('export const'));
     };
     expect(table('../src/i18n/app-names.ts')).toBe(table('../../server/src/services/suite-apps.ts'));
-    expect(suiteAppName('timesheet', 'fi', 'JSP-Timesheet')).toBe('Tuntikirjaus');
-    expect(suiteAppName('timesheet', 'en', 'JSP-Timesheet')).toBe('Timesheet');
+    expect(suiteAppName('timesheet', 'fi', 'Timesheet')).toBe('Tuntikirjaus');
+    expect(suiteAppName('timesheet', 'en', 'Timesheet')).toBe('Timesheet');
     expect(suiteAppName('my-own-app', 'fi', 'Oma sovellus')).toBe('Oma sovellus');
     expect(suiteAppName('my-own-app', 'en')).toBe('my-own-app');
   });

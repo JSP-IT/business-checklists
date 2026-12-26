@@ -1,4 +1,4 @@
-// Single sign-on and the JSP-IT Business Suite summary, notifications, feed, agenda, demo data, task, export and import
+// Single sign-on and the Business Suite summary, notifications, feed, agenda, demo data, task, export and import
 // endpoints (integration contract version 1).
 import { timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -73,7 +73,7 @@ export async function registerSsoRoutes(app: FastifyInstance, ctx: AppContext): 
 
   /**
    * Starts single sign-on: the authorization code flow with PKCE, state and nonce. `next` is the page to open after it,
-   * and `lang` (`fi` or `en`, else ignored) the language chosen in JSP-IT Business Suite.
+   * and `lang` (`fi` or `en`, else ignored) the language chosen in Business Suite.
    */
   app.get('/auth/oidc/login', signIn, async (req, reply) => {
     const oidc = requireOidc();
@@ -125,7 +125,7 @@ export async function registerSsoRoutes(app: FastifyInstance, ctx: AppContext): 
     }
     // Chosen in the suite: saved like with the app's own switch, so that the first page is already in it.
     if (pending.lang) saveLocale(ctx, link.userId, pending.lang);
-    // The person's own tokens are kept (encrypted, server-side) only when the app calls the JSP-IT Business Suite
+    // The person's own tokens are kept (encrypted, server-side) only when the app calls the Business Suite
     // dashboard (the suite bar).
     const keep = ctx.suiteCalls !== null && result.tokens.accessToken !== '';
     const token = createSession(ctx.db, link.userId, policy, ctx.now(), result.idToken, keep ? result.tokens : null, result.sid);
@@ -137,7 +137,7 @@ export async function registerSsoRoutes(app: FastifyInstance, ctx: AppContext): 
 
   /**
    * OpenID Connect Back-Channel Logout: the provider tells that a person has signed out somewhere else, such as on the
-   * dashboard of JSP-IT Business Suite. The signed token is the authorization, so this reads no cookie and needs no
+   * dashboard of Business Suite. The signed token is the authorization, so this reads no cookie and needs no
    * CSRF header.
    */
   await app.register(async (scope) => {
@@ -166,7 +166,7 @@ export async function registerSsoRoutes(app: FastifyInstance, ctx: AppContext): 
   });
 
   /**
-   * The person behind a JSP-IT Business Suite request, from the provider's bearer access token: linked like at sign-in,
+   * The person behind a Business Suite request, from the provider's bearer access token: linked like at sign-in,
    * with the role from the token. Answers 401, 403 or 503 itself and then returns null.
    */
   const suitePerson = async (req: FastifyRequest, reply: FastifyReply): Promise<{ user: SessionUser; lang: Lang } | null> => {
@@ -199,7 +199,7 @@ export async function registerSsoRoutes(app: FastifyInstance, ctx: AppContext): 
     return { user, lang };
   };
 
-  /** Numbers for the JSP-IT Business Suite dashboard, for a bearer access token of the provider. */
+  /** Numbers for the Business Suite dashboard, for a bearer access token of the provider. */
   app.get('/api/suite/summary', suite, async (req, reply) => {
     const person = await suitePerson(req, reply);
     if (!person) return reply;
@@ -207,7 +207,7 @@ export async function registerSsoRoutes(app: FastifyInstance, ctx: AppContext): 
   });
 
   /**
-   * The person's notifications for the JSP-IT Business Suite dashboard's bell: `?since=<RFC 3339 time>`, optional (30
+   * The person's notifications for the Business Suite dashboard's bell: `?since=<RFC 3339 time>`, optional (30
    * days back without it). At most 100, newest first.
    */
   app.get('/api/suite/notifications', suite, async (req, reply) => {
@@ -223,7 +223,7 @@ export async function registerSsoRoutes(app: FastifyInstance, ctx: AppContext): 
     };
   });
 
-  /** The person's day for the JSP-IT Business Suite dashboard's feed: `?date=YYYY-MM-DD&tz=<IANA zone>`, both optional. */
+  /** The person's day for the Business Suite dashboard's feed: `?date=YYYY-MM-DD&tz=<IANA zone>`, both optional. */
   app.get('/api/suite/feed', suite, async (req, reply) => {
     const person = await suitePerson(req, reply);
     if (!person) return reply;

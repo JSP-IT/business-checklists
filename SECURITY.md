@@ -27,7 +27,7 @@ unbounded number of checklists).
 
 - **Authentication:** every API endpoint except health, sign-in and first-run setup requires a session.
   Passwords are hashed with scrypt and a per-password salt. Failed sign-ins are rate-limited per IP and per
-  account. The JSP-IT Business Suite endpoints (summary, notifications, feed, agenda, demo data, tasks, export and
+  account. The Business Suite endpoints (summary, notifications, feed, agenda, demo data, tasks, export and
   import) accept only a bearer access token of the configured provider, and only administrators may add or remove demo
   data, export the data or import it. The notifications endpoint tells only about the person's own checklists. The
   export holds no passwords, sessions, provider tokens or single sign-on subjects, and users created by an
@@ -40,7 +40,7 @@ unbounded number of checklists).
   each state works once. ID tokens and access tokens are checked for their signature against the provider's key
   set, issuer, audience and expiry. Users created by single sign-on have no usable password.
 - **Calls to the suite dashboard (optional, `SUITE_URL` with single sign-on):** for the suite bar the server calls the
-  JSP-IT Business Suite dashboard with the signed-in person's own access token. The access token, refresh token and
+  Business Suite dashboard with the signed-in person's own access token. The access token, refresh token and
   expiry are kept with the session, encrypted with AES-256-GCM under a key derived from the session cookie's random
   token (the database holds only that token's hash), never sent to the browser or logged, and deleted with the
   session. Refreshes run once per session at a time. The dashboard's answer is checked for its shape and shown as
@@ -62,7 +62,7 @@ unbounded number of checklists).
   Employees can read and change only checklists assigned to them or shared; others return `404`, also in list
   results and exports. There is always at least one active administrator.
 - **CSRF:** state-changing requests must carry `X-Requested-With: business-checklists`. Browsers cannot add this header
-  to cross-site requests without a CORS preflight, which the server does not allow. The JSP-IT Business Suite endpoints
+  to cross-site requests without a CORS preflight, which the server does not allow. The Business Suite endpoints
   under `/api/suite/` ignore the session cookie and need a bearer token instead, which a cross-site request cannot
   carry either.
 - **Input validation:** all request bodies, query strings and route parameters are validated with Zod (types,

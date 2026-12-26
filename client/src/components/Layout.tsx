@@ -29,7 +29,7 @@ function IsolatedBadge() {
   );
 }
 
-/** The link back to JSP-IT Business Suite: first in the sidebar, and on small screens in the top bar, never only behind the menu. */
+/** The link back to Business Suite: first in the sidebar, and on small screens in the top bar, never only behind the menu. */
 function SuiteLink({ url }: { url: string }) {
   const { t } = useI18n();
   return (

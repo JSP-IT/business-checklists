@@ -1,4 +1,4 @@
-// The suite bar of JSP-IT Business Suite: a bell with the person's unread notifications next to the link back to the
+// The suite bar of Business Suite: a bell with the person's unread notifications next to the link back to the
 // dashboard, and the administrators' messages as banners at the top of the page. The page asks this app's own server
 // (/api/suite-bar), which asks the dashboard with the person's token; the browser never gets the token. On any error
 // nothing is shown, and the link back to the dashboard stays as it is. Texts are rendered as plain text.

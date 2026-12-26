@@ -1,5 +1,5 @@
 // The suite bar: this app's server keeps the person's tokens from single sign-on (encrypted, with the session), asks
-// the JSP-IT Business Suite dashboard (a fake on a local HTTP server) for the person's unread notifications and the
+// the Business Suite dashboard (a fake on a local HTTP server) for the person's unread notifications and the
 // administrators' messages with the person's own token, and forwards dismissals. No network access.
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';

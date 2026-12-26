@@ -1,4 +1,4 @@
-// Tasks that other apps of JSP-IT Business Suite send to this app, such as the action items of Meeting Minutes
+// Tasks that other apps of Business Suite send to this app, such as the action items of Meeting Minutes
 // (integration contract version 1): GET /api/suite/tasks/targets and POST /api/suite/tasks.
 import type { z } from 'zod';
 import type { SessionUser } from '../auth/sessions.ts';

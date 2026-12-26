@@ -1,4 +1,4 @@
-// The suite bar of JSP-IT Business Suite: the person's number of unread notifications and the administrators' messages,
+// The suite bar of Business Suite: the person's number of unread notifications and the administrators' messages,
 // from the dashboard's GET /api/suite-bar, asked by this server with the person's own access token (integration
 // contract version 1, "Suite bar"). The web client asks this app's own routes; the token never reaches the browser.
 import { safeLang } from '../auth/oidc.ts';
@@ -145,7 +145,7 @@ export class SuiteBar {
     const res = await this.calls.call(`${this.url}/api/suite-bar`, { method: 'GET', accessToken, lang, timeoutMs: BAR_TIMEOUT_MS }, log);
     if (res.state !== 'ok') return null;
     const bar = parseBar(res.body, this.suiteUrl, lang);
-    if (!bar) log?.warn({ url: this.url }, 'JSP-IT Business Suite dashboard sent a suite bar of the wrong shape');
+    if (!bar) log?.warn({ url: this.url }, 'Business Suite dashboard sent a suite bar of the wrong shape');
     const untold = this.untold.get(sessionToken);
     if (bar && untold) {
       if (bar.language === untold) this.untold.delete(sessionToken);

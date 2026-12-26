@@ -18,7 +18,7 @@ npm run licenses   # licenses of the production dependencies
 
 ## Rules that stay
 
-- **Works alone.** Business Checklists must work fully without JSP-IT Business Suite, single sign-on or any other application.
+- **Works alone.** Business Checklists must work fully without Business Suite, single sign-on or any other application.
   Every integration is optional, off until it is set, and hidden when it is off.
 - **Operating modes.** Standalone, Server, Isolated and Suite-integrated are supported. Do not add a local or offline
   mode, a PWA, a sync engine or a command-line tool without a decision of the maintainers in an issue.
