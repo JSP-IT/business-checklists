@@ -23,7 +23,7 @@ export interface Config {
   oidc: OidcConfig | null;
   /** Password sign-in, first-run setup and password management. Always true without single sign-on. */
   localLogin: boolean;
-  /** Address of the JSP-IT Business Suite dashboard, linked from the app; null hides the link. */
+  /** Address of the Business Suite dashboard, linked from the app; null hides the link. */
   suiteUrl: string | null;
   /**
    * The dashboard's address for calls from this server (the suite bar): SUITE_INTERNAL_URL, else SUITE_URL. Null
@@ -118,7 +118,7 @@ function isolatedMode(value: string | undefined): boolean {
   throw new Error('Invalid configuration: ISOLATED_MODE must be true or false');
 }
 
-/** Single sign-on settings of the JSP-IT Business Suite integration contract (version 1). */
+/** Single sign-on settings of the Business Suite integration contract (version 1). */
 function loadSso(env: NodeJS.ProcessEnv): Connections {
   if (isolatedMode(env.ISOLATED_MODE)) {
     // Passwords are the only way in, so AUTH_LOCAL_LOGIN=false does not count either.

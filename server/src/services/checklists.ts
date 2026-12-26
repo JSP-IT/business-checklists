@@ -479,7 +479,7 @@ export class ScheduleService {
 
   /**
    * The checklists that the active schedules will create after today and that are due from `from` to `to` (dates,
-   * inclusive), for the JSP-IT Business Suite agenda: those of the user and the shared ones, or everyone's when `userId`
+   * inclusive), for the Business Suite agenda: those of the user and the shared ones, or everyone's when `userId`
    * is null. A schedule whose responsible person was deactivated creates shared checklists, so those count as shared.
    */
   projected(userId: number | null, from: string, to: string): ProjectedChecklist[] {
@@ -595,7 +595,7 @@ export interface Comment {
   createdAt: string;
 }
 
-/** Where a checklist came from when another app of JSP-IT Business Suite sent it as a task. */
+/** Where a checklist came from when another app of Business Suite sent it as a task. */
 export interface ChecklistSource {
   /** The other app's id, e.g. meeting-minutes, and its display name. */
   app: string;
@@ -779,7 +779,7 @@ export class ChecklistService {
       .prepare('SELECT id, user_id AS userId, author_name AS authorName, body, created_at AS createdAt FROM comments WHERE checklist_id = ? ORDER BY created_at, id')
       .all(id) as unknown as Comment[];
     const source: ChecklistSource | null = sourceApp
-      ? { app: sourceApp, appName: suiteAppName(sourceApp), title: sourceTitle, url: /^https?:\/\//i.test(sourceUrl) ? sourceUrl : null }
+      ? { app: sourceApp, appName: suiteAppName(sourceApp, 'en'), title: sourceTitle, url: /^https?:\/\//i.test(sourceUrl) ? sourceUrl : null }
       : null;
     return {
       ...row,
@@ -854,7 +854,7 @@ export class ChecklistService {
 
   /**
    * Creates a one-off checklist that comes from no template or schedule, with one required item: a task that another
-   * app of JSP-IT Business Suite sent (POST /api/suite/tasks). The title is the checklist's and the item's, the detail
+   * app of Business Suite sent (POST /api/suite/tasks). The title is the checklist's and the item's, the detail
    * the checklist's description. The source and the caller's idempotency key are kept with the checklist; the same key
    * of the same person (the creator) never creates a second checklist (see bySuiteKey).
    */
@@ -1057,7 +1057,7 @@ export class ChecklistService {
     return { id: Number(r.lastInsertRowid), userId: actor.id, authorName: actor.name, body, createdAt: ts };
   }
 
-  /** Counts of the checklists the actor can see, for the Today view and the JSP-IT Business Suite summary. */
+  /** Counts of the checklists the actor can see, for the Today view and the Business Suite summary. */
   counts(actor: Actor) {
     const today = this.today();
     const scope = this.scope(actor);
@@ -1084,7 +1084,7 @@ export class ChecklistService {
   }
 
   /**
-   * For the JSP-IT Business Suite feed and agenda: the open checklists due from `from` to `to` (dates, inclusive), by due
+   * For the Business Suite feed and agenda: the open checklists due from `from` to `to` (dates, inclusive), by due
    * date. With `all` every one that the actor can see, by the same rule as `counts`; otherwise the actor's own and the
    * shared ones. At most `limit`.
    */
@@ -1102,7 +1102,7 @@ export class ChecklistService {
   }
 
   /**
-   * For the JSP-IT Business Suite feed: the checklists the actor can see that were completed from `from` (inclusive) to
+   * For the Business Suite feed: the checklists the actor can see that were completed from `from` (inclusive) to
    * `to` (exclusive), both UTC timestamps, and whether they are the actor's: responsible for it, or completed it. At
    * most `limit`.
    */
@@ -1114,7 +1114,7 @@ export class ChecklistService {
   }
 
   /**
-   * For the JSP-IT Business Suite notifications of the person `userId`, at most `limit` of each:
+   * For the Business Suite notifications of the person `userId`, at most `limit` of each:
    *
    * - assigned: open checklists of the person that someone else created (by hand or as a task from another app), made
    *   from `since` (a UTC timestamp) on;

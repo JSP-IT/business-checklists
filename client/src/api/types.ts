@@ -28,7 +28,7 @@ export interface AuthStatus {
   localLogin?: boolean;
   /** Single sign-on is on; providerName is the name for the sign-in button, or null for a generic text. */
   sso?: { providerName: string | null } | null;
-  /** Address of the JSP-IT Business Suite dashboard, or null. */
+  /** Address of the Business Suite dashboard, or null. */
   suiteUrl?: string | null;
   /** The signed-in user can change their own password. */
   canChangePassword?: boolean;
@@ -40,7 +40,7 @@ export interface AuthStatus {
   suiteBar?: boolean;
 }
 
-/** An administrators' message of the JSP-IT Business Suite, shown as a banner. */
+/** An administrators' message of the Business Suite, shown as a banner. */
 export interface SuiteBarMessage {
   id: number;
   severity: 'info' | 'warning';
@@ -55,6 +55,8 @@ export interface SuiteBarState {
   complete: boolean;
   panelUrl: string;
   messages: SuiteBarMessage[];
+  /** The language the person has chosen in the suite; missing when there is none. */
+  language?: Locale;
 }
 
 export interface ManagedUser extends User {
@@ -185,7 +187,7 @@ export interface Comment {
   createdAt: string;
 }
 
-/** Where a checklist came from when another app of JSP-IT Business Suite sent it as a task. */
+/** Where a checklist came from when another app of Business Suite sent it as a task. */
 export interface ChecklistSource {
   app: string;
   appName: string;

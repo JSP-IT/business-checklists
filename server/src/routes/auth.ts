@@ -22,6 +22,11 @@ function flagCookie(name: string, value: string, config: Config, maxAgeSeconds: 
   return attrs.join('; ');
 }
 
+/** Saves the person's language. */
+export function saveLocale(ctx: Pick<AppContext, 'db' | 'now'>, userId: number, locale: 'en' | 'fi'): void {
+  ctx.db.prepare('UPDATE users SET locale = ?, updated_at = ? WHERE id = ?').run(locale, ctx.now().toISOString(), userId);
+}
+
 export function userCount(ctx: Pick<AppContext, 'db'>): number {
   return (ctx.db.prepare('SELECT COUNT(*) AS n FROM users').get() as { n: number }).n;
 }
@@ -205,6 +210,10 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
     ctx.db
       .prepare('UPDATE users SET name = COALESCE(?, name), locale = COALESCE(?, locale), updated_at = ? WHERE id = ?')
       .run(body.name ?? null, body.locale ?? null, ctx.now().toISOString(), user.id);
+    // The person's own choice holds in the whole suite: the dashboard is told, at most 3 seconds and errors ignored.
+    if (body.locale && !body.fromSuite && ctx.suiteBar && req.sessionToken) {
+      await ctx.suiteBar.tellLanguage(req.sessionToken, body.locale, req.log);
+    }
     return ctx.db.prepare('SELECT id, email, name, role, locale FROM users WHERE id = ?').get(user.id);
   });
 

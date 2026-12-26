@@ -29,7 +29,7 @@ export interface AppDeps {
   /** Injected clock, so tests can control "today". */
   now?: () => Date;
   logger?: boolean | object;
-  /** Injected fetch for calls to the JSP-IT Business Suite dashboard, so tests can control them. */
+  /** Injected fetch for calls to the Business Suite dashboard, so tests can control them. */
   fetch?: typeof fetch;
 }
 
@@ -95,7 +95,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   app.addHook('onRequest', async (req: FastifyRequest) => {
     if (!req.url.startsWith('/api/')) return;
     const method = req.method.toUpperCase();
-    // The JSP-IT Business Suite endpoints authenticate with a bearer token only, never with the session cookie.
+    // The Business Suite endpoints authenticate with a bearer token only, never with the session cookie.
     const bearerOnly = req.url.startsWith('/api/suite/');
     if (!bearerOnly && !['GET', 'HEAD', 'OPTIONS'].includes(method) && req.headers[CSRF_HEADER] !== CSRF_VALUE) {
       throw new HttpError(403, 'Missing or invalid request header', 'csrf');

@@ -21,7 +21,8 @@ export function HistoryPage() {
     page: Number(params.get('page') ?? '1') || 1,
   };
   const [q, setQ] = useState(filters.q);
-  const [exportLang, setExportLang] = useState<Locale>(locale);
+  const [chosenExportLang, setExportLang] = useState<Locale | null>(null);
+  const exportLang = chosenExportLang ?? locale;
   const { data, error, loading } = useLoader(() => api.get<Page<ChecklistSummary>>(`/api/checklists${qs({ ...filters, pageSize: 50 })}`), [params.toString()]);
   const { data: categories } = useLoader(() => api.get<Category[]>('/api/categories'), []);
   const { data: users } = useLoader(() => (canManage ? api.get<DirectoryUser[]>('/api/users/directory') : Promise.resolve([])), [canManage]);

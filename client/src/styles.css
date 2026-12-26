@@ -265,6 +265,7 @@ a:hover {
   padding: 4px 8px;
   border-radius: 8px;
   font-size: 0.85rem;
+  white-space: nowrap;
   color: var(--sidebar-text);
   text-decoration: none;
 }
@@ -276,9 +277,6 @@ a:hover {
 }
 .suite-link:focus-visible {
   outline-color: var(--sidebar-accent);
-}
-.suite-link__short {
-  display: none;
 }
 .sidebar__suite-row {
   display: flex;
@@ -475,6 +473,7 @@ a:hover {
 
 @media (max-width: 960px) {
   .shell {
+    --topbar-height: 56px;
     grid-template-columns: 1fr;
   }
   .topbar {
@@ -484,7 +483,7 @@ a:hover {
     position: sticky;
     top: 0;
     z-index: 30;
-    height: 56px;
+    height: var(--topbar-height);
     padding: 0 12px;
     background: var(--sidebar-bg);
     color: #fff;
@@ -518,7 +517,7 @@ a:hover {
   .sidebar {
     position: fixed;
     z-index: 40;
-    top: 56px;
+    top: var(--topbar-height);
     left: 0;
     bottom: 0;
     height: auto;
@@ -534,7 +533,7 @@ a:hover {
   .shell--menu-open .scrim {
     display: block;
     position: fixed;
-    inset: 56px 0 0;
+    inset: var(--topbar-height) 0 0;
     z-index: 35;
     background: rgb(10 20 30 / 45%);
   }
@@ -543,6 +542,25 @@ a:hover {
   }
   .main {
     padding: 20px 16px 48px;
+  }
+}
+/* Phones: the link back to the suite does not fit beside the name of the app, so it has a thin row of its own. */
+@media (max-width: 479px) {
+  .shell--suite {
+    --topbar-height: 70px;
+  }
+  .shell--suite .topbar {
+    flex-wrap: wrap;
+    align-content: center;
+    gap: 0 8px;
+  }
+  .topbar__suite {
+    flex: 0 0 100%;
+    line-height: 1;
+  }
+  .topbar .suite-link {
+    min-height: 26px;
+    font-size: 0.8rem;
   }
 }
 
@@ -874,20 +892,8 @@ fieldset:disabled textarea {
   gap: 12px;
 }
 @media (max-width: 640px) {
-  .suite-link__full {
-    display: none;
-  }
-  .suite-link__short {
-    display: inline;
-  }
   .form-grid {
     grid-template-columns: 1fr;
-  }
-}
-/* The narrowest phones: the name of the app needs the room of its logo. */
-@media (max-width: 359px) {
-  .topbar__brand svg {
-    display: none;
   }
 }
 

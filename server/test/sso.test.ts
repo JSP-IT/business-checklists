@@ -32,7 +32,7 @@ function ssoConfig(localLogin = true, extra: Record<string, string> = {}): Parti
     NODE_ENV: 'test',
     OIDC_ISSUER: provider.issuer,
     OIDC_CLIENT_SECRET: 'test-secret',
-    OIDC_PROVIDER_NAME: 'JSP-IT Business Suite',
+    OIDC_PROVIDER_NAME: 'Business Suite',
     PUBLIC_URL,
     SUITE_URL: 'https://suite.example.test',
     AUTH_LOCAL_LOGIN: String(localLogin),
@@ -45,8 +45,8 @@ const cookieOf = (setCookie: string | string[] | undefined, name: string) =>
   ([] as string[]).concat(setCookie ?? []).find((c) => c.startsWith(`${name}=`));
 
 /** The browser's side of the authorization code flow, with an ID token made from `claims`. */
-async function signIn(t: TestApp, claims: Claims | ((nonce: string) => Promise<string>), opts: { lang?: string; next?: string } = {}) {
-  const start = await t.app.inject({ method: 'GET', url: `/auth/oidc/login?next=${encodeURIComponent(opts.next ?? '/checklists?status=overdue')}` });
+async function signIn(t: TestApp, claims: Claims | ((nonce: string) => Promise<string>), opts: { lang?: string; next?: string; suiteLang?: string } = {}) {
+  const start = await t.app.inject({ method: 'GET', url: `/auth/oidc/login?next=${encodeURIComponent(opts.next ?? '/checklists?status=overdue')}${opts.suiteLang === undefined ? '' : `&lang=${opts.suiteLang}`}` });
   expect(start.statusCode, start.body).toBe(303);
   const auth = new URL(String(start.headers.location));
   const stateCookie = cookieOf(start.headers['set-cookie'], OIDC_COOKIE)!;
@@ -178,7 +178,7 @@ describe('single sign-on', () => {
     // The web client's next request is same-site and carries the session cookie.
     const status = (await client.get('/api/auth/status')).json();
     expect(status).toMatchObject({ user: { email: 'new.person@example.com', name: 'Test sub-new', role: 'manager' }, localLogin: true, canChangePassword: false });
-    expect(status.sso).toEqual({ providerName: 'JSP-IT Business Suite' });
+    expect(status.sso).toEqual({ providerName: 'Business Suite' });
     expect(status.suiteUrl).toBe('https://suite.example.test');
     expect(userRow(t, 'new.person@example.com')).toMatchObject({ oidc_subject: 'sub-new', role: 'manager' });
     // A user created by single sign-on cannot sign in with a password.
@@ -186,6 +186,20 @@ describe('single sign-on', () => {
     expect(pw.statusCode).toBe(401);
     // Nor change a password they do not have.
     expect((await client.post('/api/me/password', { currentPassword: '', newPassword: 'a new long password' })).statusCode).toBe(404);
+  });
+
+  it('takes the language chosen in the suite before the first page, also over the saved one', async () => {
+    const claims = person('sub-lang', 'lang@example.com', CLIENT_ID, 'employee');
+    const first = async (opts: { lang?: string; suiteLang?: string }) => {
+      const { auth, client } = await signIn(t, claims, opts);
+      return { ui: auth.searchParams.get('ui_locales'), locale: (await client.get('/api/auth/status')).json().user.locale as string };
+    };
+    // A new person, whose browser is in English.
+    expect(await first({ lang: 'en', suiteLang: 'fi' })).toEqual({ ui: 'fi', locale: 'fi' });
+    // The saved language is the other one.
+    expect(await first({ lang: 'fi', suiteLang: 'en' })).toEqual({ ui: 'en', locale: 'en' });
+    // Without it, and with an unknown one, nothing changes.
+    for (const suiteLang of [undefined, '', 'sv', 'FI', 'fi&lang=fi']) expect(await first({ lang: 'fi', suiteLang })).toEqual({ ui: null, locale: 'en' });
   });
 
   it('links an existing user by verified email and updates name and role at every sign-in', async () => {
@@ -217,6 +231,7 @@ describe('single sign-on', () => {
     const fi = await signIn(t, person('sub-1', 'someone@example.com', CLIENT_ID), { lang: 'fi-FI,fi;q=0.9' });
     expect(fi.callback.body).toContain('Sinulla ei ole pääsyä tähän sovellukseen. Kysy ylläpitäjältä.');
     expect(fi.callback.body).toContain('<html lang="fi">');
+    expect(fi.callback.body).toContain('– Tarkistuslistat</title>');
 
     const otherClient = person('sub-2', 'someone@example.com', CLIENT_ID);
     otherClient.resource_access = { 'meeting-minutes': { roles: ['admin'] } };
@@ -1209,7 +1224,8 @@ describe('suite tasks', () => {
         targets: [{ id: 'new', title: 'New one-off checklist', detail: 'A checklist with the task as its only item' }],
       });
     }
-    const fi = (await targets(t, await adminToken(), 'fi-FI,fi;q=0.9')).json() as { targets: { id: string; title: string; detail: string }[] };
+    const fi = (await targets(t, await adminToken(), 'fi-FI,fi;q=0.9')).json() as { name: string; targets: { id: string; title: string; detail: string }[] };
+    expect(fi.name).toBe('Tarkistuslistat');
     expect(fi.targets).toEqual([{ id: 'new', title: 'Uusi kertaluonteinen tarkistuslista', detail: 'Tarkistuslista, jonka ainoa kohta on tehtävä' }]);
     for (const target of fi.targets) expect(target.id).toMatch(/^[A-Za-z0-9_.:-]{1,80}$/);
   });

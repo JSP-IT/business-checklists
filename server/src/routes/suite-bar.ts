@@ -1,4 +1,4 @@
-// The suite bar of JSP-IT Business Suite for the web client: the bell's count and the administrators' messages. The
+// The suite bar of Business Suite for the web client: the bell's count and the administrators' messages. The
 // pages ask these routes (session cookie, and the CSRF header for the dismissal, like every other route); this server
 // asks the dashboard with the person's own access token, which never reaches the browser. The routes are under /api/
 // like all of the app's server routes.

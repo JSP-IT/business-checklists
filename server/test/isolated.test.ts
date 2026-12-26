@@ -91,6 +91,7 @@ describe('isolated mode', () => {
     expect((await suite('POST', '/api/suite/demo')).statusCode).toBe(404);
     expect((await admin.get('/api/suite-bar')).statusCode).toBe(204);
     expect((await admin.post('/api/suite-bar/messages/1/dismiss')).statusCode).toBe(204);
+    expect((await admin.patch('/api/me', { locale: 'fi' })).json().locale).toBe('fi');
     expect((await admin.post('/api/auth/logout')).json()).toEqual({ ok: true });
     expect(connections).toBe(0);
   });

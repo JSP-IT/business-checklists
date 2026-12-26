@@ -1,4 +1,4 @@
-// Demo data for JSP-IT Business Suite (GET, POST and DELETE /api/suite/demo): the checklists of a small Finnish café
+// Demo data for Business Suite (GET, POST and DELETE /api/suite/demo): the checklists of a small Finnish café
 // company, added for an administrator who wants to try the app and removed again without touching real data.
 //
 // Every row the demo creates has demo = 1 (migration 003). Checklists that a demo schedule creates later inherit the
@@ -106,7 +106,7 @@ const TASKS: { record: string; app: string; sent: string; title: Text; source: T
     due: (sent) => sent,
     detail: (lang, sent) =>
       lang === 'fi'
-        ? `Vanhentui ${dateText(addDays(sent, -2), lang)}.\nNumero tai tunniste: INSP-1177\nKoskee: Henkilönostin\nMyöntäjä: Tarkastuslaitos\nKun uusiminen on tehty, kirjaa uusi päättymispäivä Document Expiry Trackeriin.`
+        ? `Vanhentui ${dateText(addDays(sent, -2), lang)}.\nNumero tai tunniste: INSP-1177\nKoskee: Henkilönostin\nMyöntäjä: Tarkastuslaitos\nKun uusiminen on tehty, kirjaa uusi päättymispäivä Asiakirjaseurantaan.`
         : `Expired on ${dateText(addDays(sent, -2), lang)}.\nNumber or identifier: INSP-1177\nConcerns: Lifting platform\nIssued by: Inspection company\nWhen the renewal is done, record the new expiry date in Document Expiry Tracker.`,
   },
 ];

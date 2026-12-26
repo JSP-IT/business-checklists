@@ -1,5 +1,5 @@
 // The suite bar: this app's server keeps the person's tokens from single sign-on (encrypted, with the session), asks
-// the JSP-IT Business Suite dashboard (a fake on a local HTTP server) for the person's unread notifications and the
+// the Business Suite dashboard (a fake on a local HTTP server) for the person's unread notifications and the
 // administrators' messages with the person's own token, and forwards dismissals. No network access.
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -23,6 +23,7 @@ interface Received {
   method: string;
   path: string;
   headers: IncomingMessage['headers'];
+  body: string;
 }
 type Answer = { status: number; body?: unknown; raw?: string };
 
@@ -37,9 +38,10 @@ async function startDashboard(): Promise<FakeDashboard> {
   const received: Received[] = [];
   const answers = new Map<string, Answer>();
   const server: Server = createServer((req, res) => {
-    req.resume();
+    let body = '';
+    req.on('data', (chunk) => (body += chunk));
     req.on('end', () => {
-      const r: Received = { method: req.method ?? '', path: req.url ?? '', headers: req.headers };
+      const r: Received = { method: req.method ?? '', path: req.url ?? '', headers: req.headers, body };
       received.push(r);
       const answer = answers.get(`${r.method} ${r.path}`) ?? { status: 404, body: { error: 'not_found', message: 'Not found' } };
       if (answer.status === 204) {
@@ -351,6 +353,115 @@ describe('the bar', () => {
     const limited = await get();
     expect(limited.statusCode).toBe(429);
     expect(limited.json()).toMatchObject({ error: 'rate_limited' });
+  });
+});
+
+describe('the language of the suite', () => {
+  const PUT = 'PUT /api/suite-bar/language';
+  const GET = 'GET /api/suite-bar';
+  const puts = () => dashboard.received.filter((r) => r.method === 'PUT');
+  const localeOf = async (client: Client) => (await client.get('/api/me')).json().locale;
+
+  it('passes on fi or en, and leaves anything else out', () => {
+    expect(parseBar(bar({ language: 'fi' }), SUITE_URL, 'en')!.language).toBe('fi');
+    expect(parseBar(bar({ language: 'en' }), SUITE_URL, 'fi')!.language).toBe('en');
+    for (const language of [undefined, null, '', 'sv', 'FI', 'fi-FI', 1, ['fi']]) expect(parseBar(bar({ language }), SUITE_URL, 'en')).not.toHaveProperty('language');
+  });
+
+  it('the page saves the language of the bar without telling it back', async () => {
+    const t = await makeBarApp();
+    const { client } = await signIn(t);
+    dashboard.answers.set(GET, { status: 200, body: bar({ language: 'fi' }) });
+    expect((await client.get('/api/suite-bar')).json().language).toBe('fi');
+    expect((await client.patch('/api/me', { locale: 'fi', fromSuite: true })).json().locale).toBe('fi');
+    expect(await localeOf(client)).toBe('fi');
+    expect(puts()).toHaveLength(0);
+  });
+
+  it('the app’s own switch tells the dashboard with the person’s token and forgets the kept bar', async () => {
+    const t = await makeBarApp();
+    const { client, issued } = await signIn(t);
+    dashboard.answers.set(GET, { status: 200, body: bar({ language: 'en' }) });
+    dashboard.answers.set(PUT, { status: 204 });
+    await client.get('/api/suite-bar');
+    expect((await client.patch('/api/me', { locale: 'fi' })).json().locale).toBe('fi');
+    expect(puts()).toHaveLength(1);
+    expect(puts()[0]).toMatchObject({ path: '/api/suite-bar/language', body: '{"language":"fi"}' });
+    expect(puts()[0]!.headers).toMatchObject({ authorization: `Bearer ${issued.accessToken}`, 'content-type': 'application/json' });
+    // Back and forth: the answer kept in the first language is not used again.
+    dashboard.answers.set(GET, { status: 200, body: bar({ language: 'fi' }) });
+    expect((await client.get('/api/suite-bar')).json().language).toBe('fi');
+    await client.patch('/api/me', { locale: 'en' });
+    dashboard.answers.set(GET, { status: 200, body: bar({ language: 'en' }) });
+    expect((await client.get('/api/suite-bar')).json().language).toBe('en');
+    expect(barCalls()).toHaveLength(3);
+    // Another change of the profile is not about the language.
+    await client.patch('/api/me', { name: 'New Name' });
+    expect(puts()).toHaveLength(2);
+  });
+
+  it('a failed call still changes the app, and the dashboard’s older language does not turn it back', async () => {
+    const t = await makeBarApp();
+    const { client } = await signIn(t);
+    dashboard.answers.set(PUT, { status: 503, body: { error: 'unavailable', message: 'x' } });
+    dashboard.answers.set(GET, { status: 200, body: bar({ language: 'en' }) });
+    const res = await client.patch('/api/me', { locale: 'fi' });
+    expect(res.statusCode).toBe(200);
+    expect(await localeOf(client)).toBe('fi');
+    expect((await client.get('/api/suite-bar')).json()).not.toHaveProperty('language');
+    // Once the dashboard agrees, the app follows it again.
+    const later = () => (t.clock.now = new Date(t.clock.now.getTime() + 61_000));
+    later();
+    dashboard.answers.set(GET, { status: 200, body: bar({ language: 'fi' }) });
+    expect((await client.get('/api/suite-bar')).json().language).toBe('fi');
+    later();
+    dashboard.answers.set(GET, { status: 200, body: bar({ language: 'en' }) });
+    expect((await client.get('/api/suite-bar')).json().language).toBe('en');
+  });
+
+  it('an answer on its way during the switch is not kept, and the next one waits for the dashboard to know', async () => {
+    // A dashboard whose first answer is slow, and which learns the language slowly.
+    let language = 'en';
+    let release = () => {};
+    const slow = new Promise<void>((resolve) => (release = resolve));
+    let gets = 0;
+    const fake: typeof fetch = async (_url, init) => {
+      if (init?.method === 'PUT') {
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        language = (JSON.parse(String(init.body)) as { language: string }).language;
+        return new Response(null, { status: 204 });
+      }
+      const answer = JSON.stringify(bar({ language }));
+      if (++gets === 1) await slow;
+      return new Response(answer, { status: 200 });
+    };
+    const t = await makeBarApp({}, fake);
+    const { client } = await signIn(t);
+    const before = client.get('/api/suite-bar');
+    await expect.poll(() => gets).toBe(1);
+    const change = client.patch('/api/me', { locale: 'fi' });
+    await expect.poll(() => localeOf(client)).toBe('fi');
+    const after = client.get('/api/suite-bar');
+    expect((await after).json().language).toBe('fi');
+    release();
+    await Promise.all([before, change]);
+    expect((await client.get('/api/suite-bar')).json().language).toBe('fi');
+    expect(gets).toBe(2);
+  });
+
+  it('sends nothing without the suite, for a password session, or for the language of another person', async () => {
+    const alone = await makeBarApp({ SUITE_URL: '', SUITE_INTERNAL_URL: '' });
+    const person = await signIn(alone);
+    expect((await person.client.patch('/api/me', { locale: 'fi' })).json().locale).toBe('fi');
+
+    const t = await makeBarApp();
+    const admin = await setupAdmin(t.app);
+    const { client } = await signIn(t);
+    expect((await admin.patch('/api/me', { locale: 'fi' })).json().locale).toBe('fi');
+    const id = (await client.get('/api/me')).json().id as number;
+    expect((await admin.patch(`/api/users/${id}`, { locale: 'fi' })).statusCode).toBe(200);
+    expect(await localeOf(client)).toBe('fi');
+    expect(dashboard.received).toHaveLength(0);
   });
 });
 

@@ -29,11 +29,11 @@ export const isoDate = z
 /** An IANA time zone the runtime knows, e.g. Europe/Helsinki. */
 export const timeZone = z.string().max(64).refine(isTimeZone, 'Unknown time zone');
 
-/** Query of the JSP-IT Business Suite feed: the day and the time zone that defines it, both optional. */
+/** Query of the Business Suite feed: the day and the time zone that defines it, both optional. */
 export const suiteFeedQuery = z.object({ date: isoDate.optional(), tz: timeZone.optional() });
 
 /**
- * Query of the JSP-IT Business Suite agenda: the first and last day (inclusive, at most 92 days), an optional zone, and
+ * Query of the Business Suite agenda: the first and last day (inclusive, at most 92 days), an optional zone, and
  * `scope`, of which only `all` means anything.
  */
 export const suiteAgendaQuery = z
@@ -58,10 +58,10 @@ export const rfc3339 = z
       .refine((ms) => Number.isFinite(ms), 'Invalid time'),
   );
 
-/** Query of the JSP-IT Business Suite notifications: the oldest time wanted, optional. */
+/** Query of the Business Suite notifications: the oldest time wanted, optional. */
 export const suiteNotificationsQuery = z.object({ since: rfc3339.optional() });
 
-/** Query of adding the JSP-IT Business Suite demo data: the time zone its dates follow, optional. */
+/** Query of adding the Business Suite demo data: the time zone its dates follow, optional. */
 export const suiteDemoQuery = z.object({ tz: timeZone.optional() });
 
 export const id = z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER);
@@ -100,6 +100,8 @@ export const loginBody = z.object({
 export const profileBody = z.object({
   name: requiredText(120).optional(),
   locale: locale.optional(),
+  /** The locale comes from the suite bar, so the dashboard already has it. */
+  fromSuite: z.boolean().optional(),
 });
 
 export const changePasswordBody = z.object({
@@ -227,7 +229,7 @@ export const commentBody = z.object({ body: requiredText(4000) });
 
 export const exportQuery = z.object({ lang: locale.optional() });
 
-/** Ids of task targets and idempotency keys of JSP-IT Business Suite. */
+/** Ids of task targets and idempotency keys of Business Suite. */
 export const SUITE_TOKEN = /^[A-Za-z0-9_.:-]{1,80}$/;
 
 /** An absolute http or https address of at most `max` characters, without spaces or control characters. */

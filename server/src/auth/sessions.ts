@@ -46,7 +46,7 @@ function openTokens(token: string, sealed: string): ProviderTokens | null {
 /**
  * Creates a session and returns the raw token. Only its SHA-256 hash is stored. A single sign-on session keeps the
  * provider's ID token for signing out at the provider, the id of the provider's session (`sid`) and, when given, the person's provider tokens (encrypted) for
- * calls to the JSP-IT Business Suite dashboard.
+ * calls to the Business Suite dashboard.
  */
 export function createSession(
   db: Db,

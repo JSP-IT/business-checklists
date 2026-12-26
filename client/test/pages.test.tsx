@@ -122,7 +122,7 @@ describe('working through a checklist', () => {
     body = { ...task, source: { ...task.source, url: 'javascript:alert(1)' } };
     user = { ...employee, locale: 'fi' };
     renderWithProviders(<AppRoutes />, { path: '/checklists/7', locale: 'fi' });
-    expect(await screen.findByText(/Sovelluksesta Meeting Minutes: Weekly meeting 7\.12\.2026/)).toBeInTheDocument();
+    expect(await screen.findByText(/Sovelluksesta Kokousmuistio: Weekly meeting 7\.12\.2026/)).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Weekly meeting/ })).not.toBeInTheDocument();
   });
 

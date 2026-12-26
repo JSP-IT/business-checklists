@@ -34,7 +34,8 @@ for (const { lang, base } of sets) await takeSet(lang, base);
 
 async function takeSet(lang, base) {
   const text = TEXT[lang];
-  const out = new URL(lang === 'en' ? '../docs/screenshots/' : `../docs/screenshots/${lang}/`, import.meta.url);
+  const root = new URL('../docs/screenshots/', import.meta.url);
+  const out = lang === 'en' ? root : new URL(`${lang}/`, root);
   mkdirSync(out, { recursive: true });
   const browserLocale = lang === 'fi' ? 'fi-FI' : 'en-GB';
   // --lang sets the language of native date inputs, which ignore the context locale in some browsers.
@@ -78,12 +79,12 @@ async function takeSet(lang, base) {
     return { context, page };
   }
 
-  async function shot(page, name, path, { fullPage = false } = {}) {
+  async function shot(page, name, path, { fullPage = false, dir = out } = {}) {
     if (path) await page.goto(base + path);
     await page.waitForLoadState('networkidle');
     await page.waitForTimeout(300);
-    await page.screenshot({ path: new URL(`${name}.png`, out).pathname.replace(/^\/([A-Za-z]:)/, '$1'), fullPage });
-    console.log(`saved ${lang === 'en' ? '' : `${lang}/`}${name}.png`);
+    await page.screenshot({ path: new URL(`${name}.png`, dir).pathname.replace(/^\/([A-Za-z]:)/, '$1'), fullPage });
+    console.log(`saved ${dir === root ? '' : `${lang}/`}${name}.png`);
   }
 
   const findChecklist = (page, query) =>
@@ -139,11 +140,11 @@ async function takeSet(lang, base) {
     await context.close();
   }
 
-  // Finnish interface, dark theme (administrator); part of the English set, shown in the README
-  if (lang === 'en') {
-    const { context, page } = await session({ email: 'admin@example.com', password: 'admin-demo-2026', theme: 'dark', locale: 'fi' });
-    await shot(page, 'dashboard-dark-fi', '/');
-    await shot(page, 'settings-dark-fi', '/settings');
+  // The README's Finnish images in the dark theme (administrator), from the Finnish sample data
+  if (lang === 'fi') {
+    const { context, page } = await session({ email: 'admin@example.com', password: 'admin-demo-2026', theme: 'dark' });
+    await shot(page, 'dashboard-dark-fi', '/', { dir: root });
+    await shot(page, 'settings-dark-fi', '/settings', { dir: root });
     await context.close();
   }
 

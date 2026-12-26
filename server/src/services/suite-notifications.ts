@@ -1,4 +1,4 @@
-// The person's notifications for the JSP-IT Business Suite dashboard's bell and notification panel (integration
+// The person's notifications for the Business Suite dashboard's bell and notification panel (integration
 // contract version 1, "Notifications endpoint"). Only what the person must do or know, from data the app keeps.
 import type { SessionUser } from '../auth/sessions.ts';
 import { fill, formatDate, type Lang } from '../export/labels.ts';

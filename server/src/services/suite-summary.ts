@@ -1,11 +1,13 @@
-// The numbers this app shows on the JSP-IT Business Suite dashboard (integration contract version 1).
+// The numbers this app shows on the Business Suite dashboard (integration contract version 1).
 import type { SessionUser } from '../auth/sessions.ts';
 import type { Lang } from '../export/labels.ts';
 import type { AppContext } from '../http.ts';
+import { SUITE_APP_NAMES } from './suite-apps.ts';
 
 /** The app's id in the summary: its repository name. */
 export const APP_ID = 'business-checklists';
-export const APP_NAME = 'Business Checklists';
+/** The app's own name in each language. */
+export const APP_NAMES = SUITE_APP_NAMES[APP_ID]!;
 
 export type Tone = 'neutral' | 'good' | 'warning' | 'danger';
 

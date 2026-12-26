@@ -1,4 +1,4 @@
-// The JSP-IT Business Suite notifications endpoint: checklists given to the person by someone else, the person's own
+// The Business Suite notifications endpoint: checklists given to the person by someone else, the person's own
 // checklists due today or late, and comments by others on them. Signed bearer tokens from a fake provider; no network
 // access.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
