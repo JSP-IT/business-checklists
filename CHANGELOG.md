@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.8.3] - 2026-12-26
+
 ### Changed
 
 - The example data that JSP-IT Business Suite adds is now that of the example company the suite's apps share: Sanna
@@ -195,7 +197,8 @@ First release.
 - SQLite storage with automatic migrations, Finnish and English sample data (`npm run seed`), Docker image and
   Compose example.
 
-[Unreleased]: https://github.com/JSP-IT/business-checklists/compare/v0.8.2...HEAD
+[Unreleased]: https://github.com/JSP-IT/business-checklists/compare/v0.8.3...HEAD
+[0.8.3]: https://github.com/JSP-IT/business-checklists/compare/v0.8.2...v0.8.3
 [0.8.2]: https://github.com/JSP-IT/business-checklists/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/JSP-IT/business-checklists/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/JSP-IT/business-checklists/compare/v0.7.0...v0.8.0
