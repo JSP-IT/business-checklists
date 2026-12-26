@@ -30,6 +30,8 @@ function routes(answer: () => Answer, status: Record<string, unknown> = {}) {
   };
 }
 
+/** One in the top bar (small screens) and one in the sidebar; the styles show one of them. */
+const suiteLinks = () => screen.queryAllByRole('link', { name: 'JSP-IT Business Suite' });
 const bells = () => screen.getAllByRole('link', { name: /^Notifications/ });
 
 afterEach(() => {
@@ -48,7 +50,7 @@ describe('suite bar', () => {
       expect(bell.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
     }
     // The link back to the dashboard stays.
-    expect(screen.getByRole('link', { name: 'Back to JSP-IT Business Suite' })).toHaveAttribute('href', SUITE_URL);
+    for (const link of suiteLinks()) expect(link).toHaveAttribute('href', `${SUITE_URL}/`);
     // The severity in words, the text as plain text and "Read more".
     expect(screen.getByText('Warning:')).toBeInTheDocument();
     expect(screen.getByText('Service break on Saturday from 8 to 10.', { exact: false })).toBeInTheDocument();
@@ -63,6 +65,29 @@ describe('suite bar', () => {
     const asked = calls.filter((c) => c.url === '/api/suite-bar');
     expect(asked).toHaveLength(1);
     expect(asked[0]!.init.credentials).toBe('same-origin');
+  });
+
+  it('has the link back to the suite first in the header, before the name of the app and outside the menu', async () => {
+    mockFetch(routes(() => ({ body: bar })));
+    const { container } = renderWithProviders(<AppRoutes />);
+    await waitFor(() => expect(suiteLinks()).toHaveLength(2));
+    const inTopbar = container.querySelector('.topbar .suite-link')!;
+    // Only the menu button is before it.
+    expect(inTopbar.previousElementSibling).toBe(screen.getByRole('button', { name: 'Open menu' }));
+    expect(inTopbar.nextElementSibling).toHaveTextContent('Business Checklists');
+    expect(container.querySelector('.sidebar')!.querySelector('a')).toHaveClass('suite-link');
+    for (const link of suiteLinks()) {
+      // Both visible texts are part of the accessible name.
+      expect([...link.querySelectorAll('span')].map((s) => s.textContent)).toEqual(['JSP-IT Business Suite', 'Suite']);
+      expect(link.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    }
+  });
+
+  it('has no link without SUITE_URL', async () => {
+    mockFetch(routes(() => ({ body: bar }), { suiteUrl: null, suiteBar: false }));
+    renderWithProviders(<AppRoutes />);
+    await screen.findByRole('button', { name: 'Sign out' });
+    expect(suiteLinks()).toHaveLength(0);
   });
 
   it('dismisses a message: forwards it with the CSRF header, removes the banner and moves focus to the main content', async () => {
@@ -83,7 +108,7 @@ describe('suite bar', () => {
     for (const answer of [{ status: 204 }, { status: 401, body: { error: 'unauthenticated', message: 'x' } }, { status: 500, body: {} }, { body: { unread: 'many' } }]) {
       const calls = mockFetch(routes(() => answer));
       const view = renderWithProviders(<AppRoutes />);
-      expect(await screen.findByRole('link', { name: 'Back to JSP-IT Business Suite' })).toBeInTheDocument();
+      await waitFor(() => expect(suiteLinks()).toHaveLength(2));
       await waitFor(() => expect(calls.some((c) => c.url === '/api/suite-bar')).toBe(true));
       await act(async () => undefined);
       expect(screen.queryByRole('link', { name: /^Notifications/ })).not.toBeInTheDocument();
@@ -97,7 +122,7 @@ describe('suite bar', () => {
   it('does not ask without the suite bar (no SUITE_URL or no single sign-on)', async () => {
     const calls = mockFetch(routes(() => ({ body: bar }), { suiteBar: false }));
     renderWithProviders(<AppRoutes />);
-    expect(await screen.findByRole('link', { name: 'Back to JSP-IT Business Suite' })).toBeInTheDocument();
+    await waitFor(() => expect(suiteLinks()).toHaveLength(2));
     await act(async () => undefined);
     expect(calls.some((c) => c.url === '/api/suite-bar')).toBe(false);
     expect(screen.queryByRole('link', { name: /^Notifications/ })).not.toBeInTheDocument();

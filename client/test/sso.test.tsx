@@ -43,7 +43,7 @@ describe('single sign-on', () => {
       return undefined;
     });
     renderWithProviders(<AppRoutes />);
-    expect(await screen.findByRole('link', { name: 'Back to JSP-IT Business Suite' })).toHaveAttribute('href', 'https://suite.example.test');
+    for (const link of await screen.findAllByRole('link', { name: 'JSP-IT Business Suite' })) expect(link).toHaveAttribute('href', 'https://suite.example.test/');
     await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://auth.example.test/logout?id_token_hint=x'));
   });

@@ -380,7 +380,7 @@ All settings are environment variables; see [.env.example](.env.example).
 | `OIDC_CLIENT_SECRET` | – | The client secret (or `OIDC_CLIENT_SECRET_FILE`, a file that holds it). |
 | `OIDC_PROVIDER_NAME` | – | Name on the sign-in button, for example `JSP-IT Business Suite`. |
 | `AUTH_LOCAL_LOGIN` | `true` | `false` turns off password sign-in, the first-run setup page and user and password management when single sign-on is on. |
-| `SUITE_URL` | – | Address of the JSP-IT Business Suite dashboard, linked from the navigation. With single sign-on it also turns on the [suite bar](#notifications-and-messages-in-the-suite) (the bell and the administrators' messages). |
+| `SUITE_URL` | – | Address of the JSP-IT Business Suite dashboard. The link back to it is first in the sidebar, or in the top bar on small screens. With single sign-on it also turns on the [suite bar](#notifications-and-messages-in-the-suite) (the bell and the administrators' messages). |
 | `SUITE_INTERNAL_URL` | `SUITE_URL` | The dashboard's address for calls from this server (the suite bar), for example `http://portal:8080` inside the suite's network. |
 | `ISOLATED_MODE` | `false` | `true`: no connections to other servers at all, whatever the settings above say. `true` or `false`; anything else stops the start. See [Isolated mode](#isolated-mode). |
 

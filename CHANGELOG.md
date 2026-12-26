@@ -17,6 +17,10 @@ All notable changes to this project are documented in this file. The format is b
   say they have sent here, and the suite can link them from those apps.
 - Today on the JSP-IT Business Suite dashboard can tell your own checklists from the shared ones and those of others.
 
+### Changed
+
+- The link back to JSP-IT Business Suite is always in the header. On a phone it was only in the menu.
+
 ### Fixed
 
 - Today on the JSP-IT Business Suite dashboard gets the same overdue checklists and checklists due today that this app
