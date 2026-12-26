@@ -932,7 +932,7 @@ describe('suite demo data', () => {
       password_hash: string;
       oidc_subject: string | null;
     }[];
-    expect(people.map((p) => p.name)).toEqual(['Maija Virtanen', 'Juha Nieminen', 'Sanna Korhonen', 'Pekka Mäkinen']);
+    expect(people.map((p) => p.name)).toEqual(['Maija Virtanen', 'Juha Nieminen', 'Sanna Koivisto', 'Pekka Heinonen']);
     for (const p of people) {
       expect(p.email).toMatch(/^[a-z.]+@demo\.invalid$/);
       expect(hasPassword(p.password_hash)).toBe(false);
@@ -966,7 +966,7 @@ describe('suite demo data', () => {
       expect(a.time.slice(0, 10)).toBe(TODAY);
       expect(Date.parse(a.time)).toBeLessThanOrEqual(t.clock.now.getTime());
     }
-    expect(activity[0]).toMatchObject({ title: 'Checklist completed: Opening procedure', detail: 'Completed by Sanna Korhonen', time: `${TODAY}T07:05:00+03:00` });
+    expect(activity[0]).toMatchObject({ title: 'Checklist completed: Opening procedure', detail: 'Completed by Sanna Koivisto', time: `${TODAY}T07:05:00+03:00` });
     // The agenda of the next weeks has the demo's recurring checklists.
     const agenda = (await t.app.inject({ method: 'GET', url: `/api/suite/agenda?from=${TODAY}&to=2026-07-10&tz=Europe/Helsinki`, headers: { authorization: `Bearer ${token}` } })).json() as {
       items: { id: string }[];
