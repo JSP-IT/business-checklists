@@ -41,8 +41,8 @@ export interface DemoStatus {
 const PEOPLE = [
   { name: 'Maija Virtanen', local: 'maija.virtanen', role: 'manager' },
   { name: 'Juha Nieminen', local: 'juha.nieminen', role: 'employee' },
-  { name: 'Sanna Korhonen', local: 'sanna.korhonen', role: 'employee' },
-  { name: 'Pekka Mäkinen', local: 'pekka.makinen', role: 'employee' },
+  { name: 'Sanna Koivisto', local: 'sanna.koivisto', role: 'employee' },
+  { name: 'Pekka Heinonen', local: 'pekka.heinonen', role: 'employee' },
 ] as const;
 export const DEMO_EMAIL_DOMAIN = 'demo.invalid';
 
@@ -266,7 +266,7 @@ function build(ctx: AppContext, caller: SessionUser, lang: Lang, tz: string): vo
   const stock = start('stock', { dueDate: day(-2), assignee: me, title: L(['Stock count before the price change', 'Inventaario ennen hinnanmuutosta']) }, at(day(-6), '09:30'), maija);
   tick(stock, me, at(day(-3), '15:10'), 1);
   start('annual', { dueDate: day(4), assignee: me }, at(day(-2), '11:00'), maija);
-  const induction = start('induction', { dueDate: day(12), assignee: maija, title: L(['Induction: Pekka Mäkinen', 'Perehdytys: Pekka Mäkinen']) }, at(day(-2), '13:00'), maija);
+  const induction = start('induction', { dueDate: day(12), assignee: maija, title: L(['Café induction: Pekka Heinonen', 'Kahvilan perehdytys: Pekka Heinonen']) }, at(day(-2), '13:00'), maija);
   tick(induction, maija, at(day(-1), '14:00'), 1);
   comment(induction, maija, ['Keys and the staff locker are ordered.', 'Avaimet ja henkilökunnan kaappi on tilattu.'], at(day(-1), '14:05'));
   comment(induction, pekka, ['Thanks! I will bring my hygiene passport to my next shift.', 'Kiitos! Tuon hygieniapassin seuraavaan vuoroon.'], at(day(-1), '16:40'));
