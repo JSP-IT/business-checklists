@@ -34,8 +34,8 @@ or cancelled), `already_open`, `template_archived`, `unknown_user` (the responsi
 | Method | Path | Role | Description |
 |---|---|---|---|
 | GET | `/api/health` | – | `{ "status": "ok" }` |
-| GET | `/api/auth/status` | – | `{ setupRequired, user, organizationName, localLogin, sso, suiteUrl, suiteBar, canChangePassword }`. `suiteBar` is `true` when the suite bar may be shown (see [Suite bar](#suite-bar)). `sso` is `{ providerName }` when single sign-on is on, otherwise `null`. With single sign-on only (`AUTH_LOCAL_LOGIN=false`) also `ssoAuto` and `signedOut`: `ssoAuto` is `true` when nobody is signed in and the sign-in page should go straight to `/auth/oidc/login`; the response then sets the 60-second cookie `bc_sso_auto`, and while it lasts `ssoAuto` is `false` (loop guard). `signedOut` is `true` after sign-out (cookie `bc_signed_out`, 10 minutes, cleared at the next signed-in status), and then `ssoAuto` is `false`. |
-| POST | `/api/auth/setup` | – | First administrator `{ name, email, password, locale }`; only on an empty database. `404` with `AUTH_LOCAL_LOGIN=false`. |
+| GET | `/api/auth/status` | – | `{ setupRequired, user, organizationName, localLogin, sso, suiteUrl, suiteBar, canChangePassword }`. `suiteBar` is `true` when the suite bar may be shown (see [Suite bar](#suite-bar)). `sso` is `{ providerName }` when single sign-on is on, otherwise `null`. With single sign-on only (`AUTH_LOCAL_LOGIN=false`) also `ssoAuto` and `signedOut`: `ssoAuto` is `true` when nobody is signed in and the sign-in page should go straight to `/auth/oidc/login`; the response then sets the 60-second cookie `bc_sso_auto`, and while it lasts `ssoAuto` is `false` (loop guard). `signedOut` is `true` after sign-out (cookie `bc_signed_out`, 10 minutes, cleared at the next signed-in status), and then `ssoAuto` is `false`. `setupCode` is `true` when setup asks for a code from the server's log, and `isolated` is `true` for administrators in isolated mode; otherwise they are left out. |
+| POST | `/api/auth/setup` | – | First administrator `{ name, email, password, locale }`; only on an empty database. `404` with `AUTH_LOCAL_LOGIN=false`. In isolated mode, when there are users but no administrator has a password, it needs `code` from the server's log (`400` with `wrong_setup_code` otherwise); if the email address is an existing user's, that user gets the password. |
 | POST | `/api/auth/login` | – | `{ email, password }`. `404` with `AUTH_LOCAL_LOGIN=false`. |
 | POST | `/api/auth/logout` | – | Ends the session. For a single sign-on session the response has `logoutUrl`, the provider's sign-out address, where the client goes next. With single sign-on only it sets the `bc_signed_out` cookie, so the sign-in page shows a notice instead of going to the provider again. |
 | GET | `/api/me` | employee | The signed-in user |
@@ -219,10 +219,14 @@ summary. `GET` needs any role in the app; `POST` and `DELETE` need the `admin` r
 answer:
 
 ```json
-{ "contract": 1, "app": "business-checklists", "demo": { "present": true, "items": 257 } }
+{ "contract": 1, "app": "business-checklists", "demo": { "present": true, "items": 257, "records": {
+  "task-contract-deadline": "https://checklists.example.com/checklists/41",
+  "task-document-renewal": "https://checklists.example.com/checklists/42" } } }
 ```
 
 `items` is the number of demo records stored now (rows of every kind, including checklist items and comments).
+`records` has the addresses of the demo checklists that the demo data of other apps refers to, so that the suite can
+link them there; a checklist that is gone is left out, and without demo data there is no `records`.
 
 | Method | Path | Description |
 |---|---|---|
@@ -230,12 +234,15 @@ answer:
 | POST | `/api/suite/demo?tz=<IANA zone>` | Replaces any demo data with a fresh set in the language of `Accept-Language` (`fi` or `en`, default `en`), dated relative to today in `tz` (default: the server's time zone; an invalid zone gives `400`). |
 | DELETE | `/api/suite/demo` | Removes the demo data and nothing else. |
 
-- The demo is a small café company: four demo users (Maija Virtanen, Juha Nieminen, Sanna Korhonen and Pekka
-  Mäkinen, with `@demo.invalid` addresses), the five sample categories (existing categories with the same name are
+- The demo is a small café company: four demo users (Maija Virtanen, Juha Nieminen, Sanna Koivisto and Pekka
+  Heinonen, with `@demo.invalid` addresses), the five sample categories (existing categories with the same name are
   used as they are), nine templates with eight schedules, a week of history and 20–30 checklists: completed ones,
   one completed earlier today, overdue ones, ones due today, this week, this month and later, with comments. The
   administrator who adds it is responsible for several checklists and schedules. The company name is filled in only
   when it is empty.
+- Two of the checklists are tasks that Contract Reminder and Document Expiry Tracker say in their own demo data they
+  have sent here: the notice deadline of the office lease and the renewal of an expired inspection. They name the app
+  they came from, without a link to it.
 - Every row the demo creates is marked (`demo` column, migration `003`), and so are the checklists that demo
   schedules create later. Real data is never changed when the demo is added. The app sends no email, reminders or
   webhooks, so demo data never notifies anyone; the suite endpoints show it like real data.

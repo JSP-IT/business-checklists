@@ -11,7 +11,7 @@ import { pickLang, SSO_ERROR_CSS, ssoErrorPage, type SsoError } from '../auth/ss
 import type { Lang } from '../export/labels.ts';
 import { SIGN_IN_LIMIT, SUITE_LIMIT } from '../route-limits.ts';
 import { serverTimeZone } from '../services/dates.ts';
-import { addDemo, demoStatus, removeDemo } from '../services/suite-demo.ts';
+import { addDemo, demoRecords, demoStatus, removeDemo } from '../services/suite-demo.ts';
 import { exportDocument, IMPORT_BODY_LIMIT, ImportRefused, importDocument, importStatus } from '../services/suite-export.ts';
 import { suiteAgendaItems, suiteFeedItems } from '../services/suite-feed.ts';
 import { NOTIFICATION_DAYS, notificationKinds, suiteNotifications } from '../services/suite-notifications.ts';
@@ -217,7 +217,10 @@ export async function registerSsoRoutes(app: FastifyInstance, ctx: AppContext): 
   });
 
   /** The suite's demo data: whether it is there (any role), adding it and removing it (administrators). */
-  const demoAnswer = (demo: { present: boolean; items: number }) => ({ contract: 1, app: APP_ID, demo });
+  const demoAnswer = (demo: { present: boolean; items: number }) => {
+    const records = demoRecords(ctx.db, ctx.config.publicUrl);
+    return { contract: 1, app: APP_ID, demo: Object.keys(records).length > 0 ? { ...demo, records } : demo };
+  };
   /** suitePerson for administrators only: others get 403 with `message`. */
   const suiteAdmin = async (req: FastifyRequest, reply: FastifyReply, message: string) => {
     const person = await suitePerson(req, reply);

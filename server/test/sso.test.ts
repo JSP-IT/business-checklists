@@ -1046,6 +1046,42 @@ describe('suite demo data', () => {
     expect(org()).toBe('Oikea Oy');
   });
 
+  it.each([
+    ['en', '2026-06-10', '2026-06-20', 'Decide on giving notice: Office lease', 'Notice deadline: 20 Jun 2026.', 'Renew Lifting platform inspection', 'Expired on 7 Jun 2026.'],
+    ['fi', '2026-06-10', '2026-06-20', 'Päätä irtisanomisesta: Toimitilan vuokrasopimus', 'Irtisanomisen määräaika: 20.6.2026.', 'Uusittava: Henkilönostimen tarkastus', 'Vanhentui 7.6.2026.'],
+    // Three months from 30 November is the last day of February.
+    ['en', '2026-11-30', '2026-12-10', 'Decide on giving notice: Office lease', 'Notice deadline: 10 Dec 2026.', 'Renew Lifting platform inspection', 'Expired on 27 Nov 2026.'],
+  ])('has the tasks that other apps say they have sent, and gives the suite their addresses (%s, %s)', async (lang, today, due, lease, leaseDetail, lift, liftDetail) => {
+    const t = await makeApp(new Date(`${today}T09:00:00`), ssoConfig(true));
+    const token = await adminToken();
+    expect((await call(t, 'GET', token)).json().demo).not.toHaveProperty('records');
+    const demo = (await call(t, 'POST', token, '?tz=Europe/Helsinki', lang)).json().demo as { items: number; records: Record<string, string> };
+    expect(Object.keys(demo.records).sort()).toEqual(['task-contract-deadline', 'task-document-renewal']);
+    expect((await call(t, 'GET', token)).json().demo).toEqual(demo);
+    const { client: admin } = await signIn(t, person('sub-admin', ADMIN.email, CLIENT_ID, 'admin'));
+    const task = async (key: string) => {
+      const url = demo.records[key]!;
+      expect(url.startsWith(`${PUBLIC_URL}/checklists/`)).toBe(true);
+      return (await admin.get(`/api${url.slice(PUBLIC_URL.length)}`)).json() as { description: string; createdAt: string };
+    };
+    const contract = await task('task-contract-deadline');
+    expect(contract).toMatchObject({ title: lease, dueDate: due, status: 'open', items: [{ title: lease }], source: { app: 'contract-reminder', title: lease.split(': ')[1], url: null } });
+    expect(contract.description).toContain(leaseDetail);
+    const document = await task('task-document-renewal');
+    const yesterday = new Date(Date.parse(`${today}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+    expect(document).toMatchObject({ title: lift, dueDate: yesterday, status: 'open', source: { app: 'document-expiry-tracker', url: null } });
+    expect(document.description).toContain(liftDetail);
+    expect(document.createdAt.slice(0, 10)).toBe(yesterday);
+
+    // One that is deleted is left out, and so are both when the example data is gone. Real tasks never count.
+    expect((await admin.delete(`/api${demo.records['task-document-renewal']!.slice(PUBLIC_URL.length)}`)).statusCode).toBeLessThan(300);
+    expect((await call(t, 'GET', token)).json().demo.records).toEqual({ 'task-contract-deadline': demo.records['task-contract-deadline'] });
+    const body = { target: 'new', title: 'Real task', source: { app: 'document-expiry-tracker', title: 'Real', url: '' } };
+    expect((await t.app.inject({ method: 'POST', url: '/api/suite/tasks', headers: { authorization: `Bearer ${token}` }, payload: body })).statusCode).toBe(201);
+    expect((await call(t, 'GET', token)).json().demo.records).toEqual({ 'task-contract-deadline': demo.records['task-contract-deadline'] });
+    expect((await call(t, 'DELETE', token)).json().demo).toEqual({ present: false, items: 0 });
+  });
+
   it('keeps what the background job creates from demo schedules as demo data, and real data apart', async () => {
     // The app sends no email, reminders or webhooks. Its only background job creates the checklists of schedules
     // (ChecklistService.generateDue, every ten minutes): for demo schedules they are demo data, nothing else changes.
