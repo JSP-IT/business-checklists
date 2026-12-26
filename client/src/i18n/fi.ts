@@ -4,6 +4,7 @@ export const fi: Record<MessageKey, string> = {
   'app.name': 'Business Checklists',
   'app.tagline': 'Rutiinit kunnolla joka päivä. Avaus ja sulkeminen, ylläpito sekä laatu- ja turvallisuustarkastukset yhdessä paikassa.',
   'app.skip': 'Siirry sisältöön',
+  'app.isolated': 'Eristetty',
 
   'nav.main': 'Päävalikko',
   'nav.dashboard': 'Tänään',
@@ -82,6 +83,10 @@ export const fi: Record<MessageKey, string> = {
 
   'setup.title': 'Ota Business Checklists käyttöön',
   'setup.text': 'Luo ensimmäinen ylläpitäjän tunnus. Voit lisätä tiimisi myöhemmin.',
+  'setup.textAgain': 'Yksikään ylläpitäjä ei pääse kirjautumaan, koska kaikki ovat käyttäneet kertakirjautumista ja se on nyt pois päältä. Aseta salasana tässä. Jos sinulla on tunnus, käytä sen sähköpostiosoitetta.',
+  'setup.code': 'Koodi',
+  'setup.codeHint': 'Palvelimen lokissa. Se vaihtuu joka käynnistyksessä.',
+  'setup.wrongCode': 'Koodi ei ole oikein. Se on palvelimen lokissa ja vaihtuu joka käynnistyksessä.',
   'setup.organization': 'Organisaation nimi',
   'setup.organizationHint': 'Näkyy valikossa ja viedyissä tarkistuslistoissa.',
   'setup.name': 'Nimesi',
@@ -334,6 +339,7 @@ export const fi: Record<MessageKey, string> = {
   'users.newPassword': 'Uusi salasana käyttäjälle {name}',
 
   'settings.title': 'Asetukset',
+  'settings.isolated': 'Eristetty tila: sovellus ei ota yhteyksiä ulospäin. Kertakirjautuminen ja JSP-IT Business Suiten ominaisuudet ovat pois päältä.',
   'settings.profile': 'Profiili',
   'settings.appearance': 'Kieli ja ulkoasu',
   'settings.password': 'Vaihda salasana',

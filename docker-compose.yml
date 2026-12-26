@@ -12,6 +12,8 @@ services:
       COOKIE_SECURE: "false"
       # Set to "true" when running behind a reverse proxy that sets X-Forwarded-For.
       TRUST_PROXY: "false"
+      # Set to "true" for an installation that must not connect to any other server (see "Isolated mode" in the README).
+      ISOLATED_MODE: "false"
     volumes:
       - business-checklists-data:/data
 

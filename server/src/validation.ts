@@ -85,6 +85,8 @@ export const setupBody = z.object({
   password,
   organizationName: text(160).default(''),
   locale: locale.default('en'),
+  /** The code from the server's log, when there are accounts already (isolated mode). */
+  code: z.string().max(100).default(''),
 });
 
 export const loginBody = z.object({

@@ -250,6 +250,12 @@ a:hover {
   font-size: 0.8rem;
   color: var(--sidebar-muted);
 }
+.badge--isolated {
+  background: #ffe7ad;
+  color: #4a3200;
+  padding: 0 8px;
+  font-size: 0.75rem;
+}
 .sidebar__suite {
   display: inline-flex;
   align-items: center;

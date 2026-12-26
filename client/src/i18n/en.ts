@@ -2,6 +2,7 @@ export const en = {
   'app.name': 'Business Checklists',
   'app.tagline': 'Routines done right, every day. Opening and closing, maintenance, quality and safety checks in one place.',
   'app.skip': 'Skip to content',
+  'app.isolated': 'Isolated',
 
   'nav.main': 'Main navigation',
   'nav.dashboard': 'Today',
@@ -80,6 +81,10 @@ export const en = {
 
   'setup.title': 'Set up Business Checklists',
   'setup.text': 'Create the first administrator account. You can add your team afterwards.',
+  'setup.textAgain': 'No administrator can sign in, because everyone has used single sign-on and it is now off. Set a password here. If you have an account, use its email address.',
+  'setup.code': 'Code',
+  'setup.codeHint': "In the server's log. It changes at every start.",
+  'setup.wrongCode': "The code is not correct. It is in the server's log and changes at every start.",
   'setup.organization': 'Organization name',
   'setup.organizationHint': 'Shown in the menu and on exported checklists.',
   'setup.name': 'Your name',
@@ -332,6 +337,7 @@ export const en = {
   'users.roleSso': 'Set by single sign-on: the next sign-in replaces a change made here.',
 
   'settings.title': 'Settings',
+  'settings.isolated': 'Isolated mode: this app makes no outbound connections. Single sign-on and the features of JSP-IT Business Suite are off.',
   'settings.profile': 'Profile',
   'settings.appearance': 'Language and appearance',
   'settings.password': 'Change password',

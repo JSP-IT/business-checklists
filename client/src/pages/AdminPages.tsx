@@ -248,6 +248,7 @@ export function SettingsPage() {
   return (
     <>
       <PageHeader title={t('settings.title')} />
+      {status?.isolated && <Notice kind="info">{t('settings.isolated')}</Notice>}
       <ErrorNotice error={error} />
       <div className="settings-grid">
         <Card title={t('settings.profile')}>

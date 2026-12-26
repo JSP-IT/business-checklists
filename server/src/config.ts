@@ -30,6 +30,10 @@ export interface Config {
    * without SUITE_URL or single sign-on, as the calls use the person's own access token.
    */
   suiteInternalUrl: string | null;
+  /** ISOLATED_MODE: no connections to other servers at all, whatever the other settings say. */
+  isolated: boolean;
+  /** Names of the settings that isolated mode ignores. */
+  ignoredSettings: string[];
 }
 
 export interface OidcConfig {
@@ -91,8 +95,37 @@ function secret(env: NodeJS.ProcessEnv, name: string, errors: string[]): string 
   }
 }
 
+/** Settings that make the app connect to another server. */
+const OUTBOUND_SETTINGS = [
+  'OIDC_ISSUER',
+  'OIDC_CLIENT_ID',
+  'OIDC_CLIENT_SECRET',
+  'OIDC_CLIENT_SECRET_FILE',
+  'OIDC_PROVIDER_NAME',
+  'SUITE_URL',
+  'SUITE_INTERNAL_URL',
+];
+
+type Connections = Pick<
+  Config,
+  'publicUrl' | 'oidc' | 'localLogin' | 'suiteUrl' | 'suiteInternalUrl' | 'isolated' | 'ignoredSettings'
+>;
+
+/** ISOLATED_MODE. A typing error stops the start: it must not leave an installation connecting out. */
+function isolatedMode(value: string | undefined): boolean {
+  if (value === 'true') return true;
+  if (value === undefined || value === '' || value === 'false') return false;
+  throw new Error('Invalid configuration: ISOLATED_MODE must be true or false');
+}
+
 /** Single sign-on settings of the JSP-IT Business Suite integration contract (version 1). */
-function loadSso(env: NodeJS.ProcessEnv): Pick<Config, 'publicUrl' | 'oidc' | 'localLogin' | 'suiteUrl' | 'suiteInternalUrl'> {
+function loadSso(env: NodeJS.ProcessEnv): Connections {
+  if (isolatedMode(env.ISOLATED_MODE)) {
+    // Passwords are the only way in, so AUTH_LOCAL_LOGIN=false does not count either.
+    const ignoredSettings = OUTBOUND_SETTINGS.filter((name) => env[name]?.trim());
+    if (!bool(env.AUTH_LOCAL_LOGIN, true)) ignoredSettings.push('AUTH_LOCAL_LOGIN');
+    return { publicUrl: null, oidc: null, localLogin: true, suiteUrl: null, suiteInternalUrl: null, isolated: true, ignoredSettings };
+  }
   const errors: string[] = [];
   const publicUrl = baseUrl('PUBLIC_URL', env.PUBLIC_URL, errors);
   const suiteUrl = baseUrl('SUITE_URL', env.SUITE_URL, errors);
@@ -122,6 +155,8 @@ function loadSso(env: NodeJS.ProcessEnv): Pick<Config, 'publicUrl' | 'oidc' | 'l
     localLogin: localLogin || !oidc,
     suiteUrl,
     suiteInternalUrl: oidc && suiteUrl ? (suiteInternalUrl ?? suiteUrl) : null,
+    isolated: false,
+    ignoredSettings: [],
   };
 }
 

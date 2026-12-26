@@ -3,7 +3,7 @@
 // summary endpoint (jose). See the suite's integration contract, version 1.
 import { randomBytes } from 'node:crypto';
 import * as oidc from 'openid-client';
-import { createRemoteJWKSet, jwtVerify, type JWTPayload } from 'jose';
+import { createRemoteJWKSet, customFetch, jwtVerify, type JWTPayload } from 'jose';
 import type { OidcConfig } from '../config.ts';
 
 /** A person as the provider describes them in a verified token. */
@@ -143,8 +143,12 @@ export class OidcClient {
   private configuration: Promise<oidc.Configuration> | null = null;
   private jwks: ReturnType<typeof createRemoteJWKSet> | null = null;
 
-  constructor(settings: OidcConfig) {
+  private readonly fetch: typeof fetch;
+
+  /** `fetch` is the application's only way out (outbound.ts). */
+  constructor(settings: OidcConfig, fetch: OidcClient['fetch']) {
     this.settings = settings;
+    this.fetch = fetch;
   }
 
   /** The provider's scheme, host and port. */
@@ -159,7 +163,11 @@ export class OidcClient {
       // http:// issuer, i.e. a test or development set-up.
       const execute = [oidc.enableNonRepudiationChecks];
       if (issuer.startsWith('http://')) execute.push(oidc.allowInsecureRequests);
-      this.configuration = oidc.discovery(new URL(issuer), clientId, clientSecret, undefined, { execute, timeout: 10 });
+      this.configuration = oidc.discovery(new URL(issuer), clientId, clientSecret, undefined, {
+        execute,
+        timeout: 10,
+        [oidc.customFetch]: this.fetch as oidc.CustomFetch,
+      });
       this.configuration.catch(() => {
         this.configuration = null;
       });
@@ -226,7 +234,7 @@ export class OidcClient {
     const config = await this.discover();
     const metadata = config.serverMetadata();
     if (!metadata.jwks_uri) throw new OidcUnavailableError('The provider publishes no jwks_uri');
-    this.jwks ??= createRemoteJWKSet(new URL(metadata.jwks_uri));
+    this.jwks ??= createRemoteJWKSet(new URL(metadata.jwks_uri), { [customFetch]: this.fetch });
     const { payload } = await jwtVerify(token, this.jwks, {
       issuer: metadata.issuer,
       audience: this.settings.clientId,

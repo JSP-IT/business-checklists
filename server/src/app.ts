@@ -1,5 +1,6 @@
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import fastifyStatic from '@fastify/static';
+import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { ZodError } from 'zod';
@@ -11,6 +12,7 @@ import { AttemptLimiter } from './auth/rate-limit.ts';
 import { OidcClient, PendingLogins } from './auth/oidc.ts';
 import { CategoryService, ChecklistService, ConflictError, ForbiddenError, NotFoundError, ScheduleService, TemplateService } from './services/checklists.ts';
 import { localDate } from './services/dates.ts';
+import { outboundFetch } from './outbound.ts';
 import { registerAuthRoutes } from './routes/auth.ts';
 import { registerChecklistRoutes } from './routes/checklists.ts';
 import { registerTemplateRoutes } from './routes/templates.ts';
@@ -48,9 +50,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const today = () => localDate(now());
   const templates = new TemplateService(db, now);
   const schedules = new ScheduleService(db, now, today);
-  const oidc = config.oidc ? new OidcClient(config.oidc) : null;
+  const oidc = config.oidc ? new OidcClient(config.oidc, outboundFetch(config.isolated)) : null;
   // The suite bar asks the dashboard with the person's own access token: only with single sign-on and SUITE_URL.
-  const suiteCalls = oidc && config.suiteInternalUrl ? new SuiteCalls({ db, oidc, now, fetch: deps.fetch }) : null;
+  const suiteCalls = oidc && config.suiteInternalUrl ? new SuiteCalls({ db, oidc, now, fetch: outboundFetch(config.isolated, deps.fetch) }) : null;
   const suiteBar =
     suiteCalls && config.suiteUrl && config.suiteInternalUrl
       ? new SuiteBar({ calls: suiteCalls, url: config.suiteInternalUrl, suiteUrl: config.suiteUrl, now })
@@ -67,6 +69,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     loginLimiter: new AttemptLimiter(10, 15 * 60_000),
     oidc,
     pendingLogins: new PendingLogins(),
+    setupCode: randomBytes(12).toString('base64url'),
     suiteCalls,
     suiteBar,
   };
@@ -78,6 +81,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   });
 
   app.decorate('ctx', ctx);
+  app.decorate('setupCode', ctx.setupCode);
   app.decorateRequest('user', null);
   app.decorateRequest('sessionToken', null);
 

@@ -5,7 +5,7 @@ import { hashPassword } from '../auth/password.ts';
 import { deleteUserSessions } from '../auth/sessions.ts';
 import { transaction } from '../db/database.ts';
 import { createUserBody, idParams, settingsBody, updateUserBody } from '../validation.ts';
-import { createUser } from './auth.ts';
+import { adminCount, createUser } from './auth.ts';
 
 export interface Settings {
   organizationName: string;
@@ -76,10 +76,7 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: AppContext)
       if (!target) throw new HttpError(404, 'User not found', 'not_found');
       const demoting = (body.role && body.role !== 'admin') || body.disabled === true;
       if (target.role === 'admin' && !target.disabled && demoting) {
-        const admins = (
-          ctx.db.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND disabled = 0").get() as { n: number }
-        ).n;
-        if (admins <= 1) throw new HttpError(409, 'At least one active administrator is required', 'last_admin');
+        if (adminCount(ctx, id) === 0) throw new HttpError(409, 'At least one active administrator is required', 'last_admin');
       }
       if (id === admin.id && body.disabled) throw new HttpError(409, 'You cannot disable your own account', 'self_disable');
       ctx.db

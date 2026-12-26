@@ -20,6 +20,15 @@ export function LanguageSwitch() {
   );
 }
 
+function IsolatedBadge() {
+  const { t } = useI18n();
+  return (
+    <span className="badge badge--isolated" title={t('settings.isolated')}>
+      {t('app.isolated')}
+    </span>
+  );
+}
+
 export function Layout({ children }: { children: ReactNode }) {
   const { t, locale } = useI18n();
   const { user, isAdmin, signOut, status } = useAuth();
@@ -73,6 +82,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <span className="topbar__brand">
           <Logo size={26} /> {t('app.name')}
         </span>
+        {status?.isolated && <IsolatedBadge />}
         {suite.bar && <SuiteBell bar={suite.bar} className="topbar__bell" />}
       </header>
       <aside id="sidebar" className="sidebar">
@@ -89,6 +99,7 @@ export function Layout({ children }: { children: ReactNode }) {
           <div>
             <div className="sidebar__name">{t('app.name')}</div>
             {status?.organizationName && <div className="sidebar__org">{status.organizationName}</div>}
+            {status?.isolated && <IsolatedBadge />}
           </div>
         </div>
         <nav aria-label={t('nav.main')}>

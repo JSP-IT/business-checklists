@@ -6,6 +6,13 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- **Isolated mode** (`ISOLATED_MODE=true`) for an installation without internet or one that is kept apart from every
+  other system: the app makes no connections to other servers, whatever the other settings say. Single sign-on and the suite features are off,
+  people sign in with passwords, and administrators see a badge on every page and a notice under *Settings*. When
+  everyone has used single sign-on, the setup page gives an administrator a password with a code from the server's log.
+
 ## [0.8.3] - 2026-12-26
 
 ### Changed
