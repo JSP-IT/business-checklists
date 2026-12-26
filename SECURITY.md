@@ -46,6 +46,10 @@ unbounded number of checklists).
   session. Refreshes run once per session at a time. The dashboard's answer is checked for its shape and shown as
   plain text; only `http`/`https` links are shown, the notification panel's link only under `SUITE_URL`, and
   redirects are not followed. The bar's routes need the session, and the dismissal also the CSRF header.
+- **Isolated mode (`ISOLATED_MODE=true`):** every connection to another server goes through one function
+  (`server/src/outbound.ts`), which then refuses before anything is opened; the linter keeps other code from connecting.
+  Single sign-on and the suite endpoints are off. When no administrator has a password, the setup page opens again for one,
+  only with a code from the server's log that changes at every start; wrong codes are rate-limited per IP.
 - **Rate limits:** starting single sign-on and its callback, each suite endpoint and the suite bar's routes are
   rate-limited per client address (429 with `Retry-After`).
 - **Sessions:** 256-bit random tokens in an `HttpOnly`, `SameSite=Strict` cookie (`Secure` when

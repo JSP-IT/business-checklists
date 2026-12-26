@@ -33,6 +33,9 @@ CI runs the same steps, plus a dependency license check, `npm audit` and a Docke
 
 ## Guidelines
 
+The rules that every change follows, for people and AI agents alike, are in
+[.github/copilot-instructions.md](.github/copilot-instructions.md), and [AGENTS.md](AGENTS.md) points to them.
+
 - **Small, focused pull requests** with a clear description of the change and why it is needed.
 - **Tests:** add or update tests with every behaviour change. Server changes need an integration test in
   `server/test/api.test.ts` when they touch the HTTP API.
