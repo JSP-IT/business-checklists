@@ -3,7 +3,7 @@
 // summary endpoint (jose). See the suite's integration contract, version 1.
 import { randomBytes } from 'node:crypto';
 import * as oidc from 'openid-client';
-import { createRemoteJWKSet, customFetch, jwtVerify, type JWTPayload } from 'jose';
+import { createRemoteJWKSet, customFetch, errors, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from 'jose';
 import type { OidcConfig } from '../config.ts';
 
 /** A person as the provider describes them in a verified token. */
@@ -28,6 +28,12 @@ export interface ProviderTokens {
   refreshToken: string;
   /** When the access token expires, in milliseconds since the epoch. */
   expiresAt: number;
+}
+
+/** The sessions that the provider says have ended: those of one of its sessions, or without `sid` all of the person's. */
+export interface EndedSession {
+  sid: string;
+  subject: string;
 }
 
 /** Without expires_in in the token response: the access token's own exp claim, else one minute. */
@@ -132,7 +138,12 @@ export function safeNext(next: unknown): string {
   return next;
 }
 
-const ACCESS_TOKEN_ALGORITHMS = ['RS256', 'RS384', 'RS512', 'PS256', 'PS384', 'PS512', 'ES256', 'ES384', 'ES512', 'EdDSA'];
+const LOGOUT_EVENT = 'http://schemas.openid.net/event/backchannel-logout';
+
+const TOKEN_ALGORITHMS = ['RS256', 'RS384', 'RS512', 'PS256', 'PS384', 'PS512', 'ES256', 'ES384', 'ES512', 'EdDSA'];
+
+/** How much the provider's clock may differ from this server's. */
+const CLOCK_TOLERANCE_SECONDS = 30;
 
 /**
  * Talks to the provider. Discovery happens on first use and is retried until it works, so the app can start before
@@ -141,7 +152,7 @@ const ACCESS_TOKEN_ALGORITHMS = ['RS256', 'RS384', 'RS512', 'PS256', 'PS384', 'P
 export class OidcClient {
   readonly settings: OidcConfig;
   private configuration: Promise<oidc.Configuration> | null = null;
-  private jwks: ReturnType<typeof createRemoteJWKSet> | null = null;
+  private jwks: JWTVerifyGetKey | null = null;
 
   private readonly fetch: typeof fetch;
 
@@ -192,14 +203,14 @@ export class OidcClient {
 
   /**
    * Finishes sign-in: exchanges the callback's code and returns the identity from the ID token, checked for its
-   * signature, issuer, audience, expiry and nonce, the raw ID token for signing out later and the person's access and
+   * signature, issuer, audience, expiry and nonce, the provider's session id (`sid`), the raw ID token for signing out later and the person's access and
    * refresh tokens (`now` dates their expiry).
    */
   async finish(
     callbackQuery: string,
     pending: PendingLogin,
     now: number = Date.now(),
-  ): Promise<{ identity: Identity; idToken: string; tokens: ProviderTokens }> {
+  ): Promise<{ identity: Identity; sid: string; idToken: string; tokens: ProviderTokens }> {
     const config = await this.discover();
     // The redirect URI sent to the token endpoint comes from this URL, so build it from the public base URL.
     const url = new URL(this.settings.redirectUri);
@@ -214,6 +225,7 @@ export class OidcClient {
     if (!claims || !tokens.id_token) throw new Error('No ID token in the token response');
     return {
       identity: identityFromClaims(claims, this.settings.clientId),
+      sid: typeof claims.sid === 'string' ? claims.sid : '',
       idToken: tokens.id_token,
       tokens: providerTokens(tokens, '', now),
     };
@@ -229,20 +241,59 @@ export class OidcClient {
     return providerTokens(tokens, refreshToken, now);
   }
 
-  /** Checks a bearer access token: signature, issuer, expiry and that its audience includes this app's client. */
-  async verifyAccessToken(token: string): Promise<Identity> {
+  /** The provider's keys. An unknown key id makes jose fetch them again at most every 30 seconds. */
+  private keys(jwksUri: string): JWTVerifyGetKey {
+    const remote = createRemoteJWKSet(new URL(jwksUri), { [customFetch]: this.fetch });
+    return async (header, token) => {
+      try {
+        return await remote(header, token);
+      } catch (err) {
+        // The token names a key that the provider does not have.
+        if (err instanceof errors.JWKSNoMatchingKey || err instanceof errors.JWKSMultipleMatchingKeys) throw err;
+        throw new OidcUnavailableError(`The provider's keys cannot be read: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    };
+  }
+
+  /** The claims of a token that the provider has signed for this app's client and that has not expired. */
+  private async verify(token: string, requiredClaims: string[]): Promise<JWTPayload> {
     const config = await this.discover();
     const metadata = config.serverMetadata();
     if (!metadata.jwks_uri) throw new OidcUnavailableError('The provider publishes no jwks_uri');
-    this.jwks ??= createRemoteJWKSet(new URL(metadata.jwks_uri), { [customFetch]: this.fetch });
+    this.jwks ??= this.keys(metadata.jwks_uri);
     const { payload } = await jwtVerify(token, this.jwks, {
       issuer: metadata.issuer,
       audience: this.settings.clientId,
-      algorithms: ACCESS_TOKEN_ALGORITHMS,
-      requiredClaims: ['exp', 'sub'],
-      clockTolerance: 30,
+      algorithms: TOKEN_ALGORITHMS,
+      requiredClaims,
+      clockTolerance: CLOCK_TOLERANCE_SECONDS,
     });
-    return identityFromClaims(payload, this.settings.clientId);
+    return payload;
+  }
+
+  /** Checks a bearer access token: signature, issuer, expiry and that its audience includes this app's client. */
+  async verifyAccessToken(token: string): Promise<Identity> {
+    return identityFromClaims(await this.verify(token, ['exp', 'sub']), this.settings.clientId);
+  }
+
+  /**
+   * Checks a logout token (OpenID Connect Back-Channel Logout 1.0). An ID token or an access token is not one: they lack
+   * the logout event, and an ID token has a nonce, which a logout token must not have.
+   */
+  async verifyLogoutToken(token: string): Promise<EndedSession> {
+    const claims = await this.verify(token, ['iat', 'exp']);
+    const event = (claims.events as Record<string, unknown> | null | undefined)?.[LOGOUT_EVENT];
+    const { sid = '', sub = '' } = claims;
+    const valid =
+      typeof event === 'object' &&
+      event !== null &&
+      !('nonce' in claims) &&
+      claims.iat! <= Date.now() / 1000 + CLOCK_TOLERANCE_SECONDS &&
+      typeof sid === 'string' &&
+      typeof sub === 'string' &&
+      (sid !== '' || sub !== '');
+    if (!valid) throw new Error('Not a logout token');
+    return { sid, subject: sub };
   }
 
   /** The provider's sign-out address with the ID token as a hint, or null if the provider has none. */

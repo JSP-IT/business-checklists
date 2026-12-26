@@ -44,12 +44,13 @@ or cancelled), `already_open`, `template_archived`, `unknown_user` (the responsi
 
 ## Single sign-on
 
-These are browser navigations outside `/api`, available when `OIDC_ISSUER` is set (otherwise `404`).
+These are outside `/api` and available when `OIDC_ISSUER` is set (otherwise `404`). The first two are browser navigations.
 
 | Method | Path | Description |
 |---|---|---|
 | GET | `/auth/oidc/login?next=<path>` | Starts sign-in at the provider (authorization code flow with PKCE). `next` is a local path to return to. |
 | GET | `/auth/oidc/callback` | The provider returns here (`PUBLIC_URL/auth/oidc/callback`). Starts a session and redirects to `next`, or shows why sign-in failed (`400`, `403` or `503`). |
+| POST | `/auth/oidc/backchannel-logout` | The provider tells that a session has ended there (OpenID Connect Back-Channel Logout 1.0): a form with `logout_token`. Ends the app's sessions of the token's `sid`, or without it all the single sign-on sessions of its `sub`. `200` with an empty body, also when there were none; `400` with `error: "invalid_request"` for a token that is not valid; `503` with `error: "unavailable"` when the provider's keys cannot be read. |
 
 ## JSP-IT Business Suite summary
 

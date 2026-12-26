@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from 'node:crypto';
 import type { Db } from '../db/database.ts';
-import type { ProviderTokens } from './oidc.ts';
+import type { EndedSession, ProviderTokens } from './oidc.ts';
 
 export const SESSION_COOKIE = 'bc_session';
 
@@ -45,16 +45,24 @@ function openTokens(token: string, sealed: string): ProviderTokens | null {
 
 /**
  * Creates a session and returns the raw token. Only its SHA-256 hash is stored. A single sign-on session keeps the
- * provider's ID token for signing out at the provider and, when given, the person's provider tokens (encrypted) for
+ * provider's ID token for signing out at the provider, the id of the provider's session (`sid`) and, when given, the person's provider tokens (encrypted) for
  * calls to the JSP-IT Business Suite dashboard.
  */
-export function createSession(db: Db, userId: number, policy: SessionPolicy, now: Date, idToken = '', tokens: ProviderTokens | null = null): string {
+export function createSession(
+  db: Db,
+  userId: number,
+  policy: SessionPolicy,
+  now: Date,
+  idToken = '',
+  tokens: ProviderTokens | null = null,
+  sid = '',
+): string {
   const token = randomBytes(32).toString('base64url');
   const created = now.toISOString();
   const expires = new Date(now.getTime() + policy.maxHours * 3_600_000).toISOString();
   db.prepare(
-    'INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, expires_at, id_token, provider_tokens) VALUES (?, ?, ?, ?, ?, ?, ?)',
-  ).run(hashToken(token), userId, created, created, expires, idToken, tokens ? sealTokens(token, tokens) : '');
+    'INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, expires_at, id_token, provider_tokens, sid) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+  ).run(hashToken(token), userId, created, created, expires, idToken, tokens ? sealTokens(token, tokens) : '', sid);
   // Opportunistic cleanup of expired sessions.
   db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(created);
   return token;
@@ -113,4 +121,12 @@ export function deleteUserSessions(db: Db, userId: number, exceptToken?: string)
   } else {
     db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
   }
+}
+
+/** Ends the sessions that came from single sign-on and have ended at the provider. Returns how many there were. */
+export function deleteProviderSessions(db: Db, ended: EndedSession): number {
+  const result = ended.sid
+    ? db.prepare('DELETE FROM sessions WHERE sid = ?').run(ended.sid)
+    : db.prepare("DELETE FROM sessions WHERE id_token <> '' AND user_id IN (SELECT id FROM users WHERE oidc_subject = ?)").run(ended.subject);
+  return Number(result.changes);
 }

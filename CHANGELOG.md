@@ -16,6 +16,9 @@ All notable changes to this project are documented in this file. The format is b
 - The example data that JSP-IT Business Suite adds has the two tasks that Contract Reminder and Document Expiry Tracker
   say they have sent here, and the suite can link them from those apps.
 - Today on the JSP-IT Business Suite dashboard can tell your own checklists from the shared ones and those of others.
+- Signing out of JSP-IT Business Suite, or of any of its apps, now signs you out here too. Before, this app stayed signed
+  in, also for the next person at a shared computer. Those who run single sign-on without the suite set the back-channel
+  logout address at their provider. It works for sign-ins made after the update.
 
 ### Changed
 

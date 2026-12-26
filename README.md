@@ -417,6 +417,8 @@ data to another installation.
 Register the app at the provider as a confidential client with:
 
 - redirect URI `PUBLIC_URL/auth/oidc/callback`, post-logout redirect URI `PUBLIC_URL/`;
+- back-channel logout URL `<address of the app>/auth/oidc/backchannel-logout`, with the session id (`sid`) in the token.
+  The provider calls it, so the address must be one that the provider reaches;
 - PKCE (`S256`) and the scopes `openid profile email`;
 - the person's roles for the client in the claim `resource_access.<client id>.roles` (Keycloak's client roles):
   `employee`, `manager` or `admin`. With several roles the most privileged one counts.
@@ -435,7 +437,10 @@ Then set `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `PUBLIC_URL` 
   back to the page the person wanted, so a person already signed in there gets in without a click. It stays, with
   its button, after signing out (with a notice), when the session has ended, and for a minute after it last went to
   the provider, so that a browser that does not keep the app's cookies cannot loop.
-- **Signing out** also ends the session at the provider.
+- **Signing out** also ends the session at the provider. When the person signs out somewhere else, such as on the suite's
+  dashboard or in another app, or an administrator ends their session at the provider, the provider tells the app
+  (OpenID Connect Back-Channel Logout), and the session here ends at once. An open page then goes to the sign-in at its
+  next request. Sessions with a password, and those in other browsers, stay.
 - **Suite summary.** `GET /api/suite/summary` answers the suite dashboard with the numbers of overdue checklists,
   checklists due today, the person's own open checklists and shared open checklists, counted with the person's own
   permissions, each linking to the filtered checklist list. It accepts only the provider's access tokens whose
