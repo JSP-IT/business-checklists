@@ -12,6 +12,16 @@ export default tseslint.config(
     languageOptions: { globals: globals.node },
   },
   {
+    // Every connection to another server goes through one function, which knows isolated mode.
+    files: ['server/src/**/*.ts'],
+    ignores: ['server/src/outbound.ts'],
+    rules: {
+      'no-restricted-globals': ['error', { name: 'fetch', message: 'Use the function of outbound.ts.' }, 'WebSocket', 'EventSource', 'XMLHttpRequest'],
+      'no-restricted-properties': ['error', { object: 'globalThis', property: 'fetch', message: 'Use the function of outbound.ts.' }],
+      'no-restricted-imports': ['error', 'node:http', 'node:https', 'node:http2', 'node:net', 'node:tls', 'node:dgram', 'undici'],
+    },
+  },
+  {
     files: ['client/**/*.{ts,tsx}'],
     languageOptions: { globals: globals.browser },
     plugins: { 'react-hooks': reactHooks },

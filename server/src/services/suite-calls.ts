@@ -53,11 +53,11 @@ export class SuiteCalls {
   /** Refreshes in progress per session, so that parallel calls never use one refresh token twice. */
   private readonly refreshing = new Map<string, Promise<string | null>>();
 
-  constructor(deps: { db: Db; oidc: OidcClient; now: () => Date; fetch?: typeof fetch }) {
+  constructor(deps: { db: Db; oidc: OidcClient; now: () => Date; fetch: typeof fetch }) {
     this.db = deps.db;
     this.oidc = deps.oidc;
     this.now = deps.now;
-    this.fetch = deps.fetch ?? globalThis.fetch;
+    this.fetch = deps.fetch;
   }
 
   /**

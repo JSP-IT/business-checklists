@@ -11,7 +11,7 @@ import type { Lang } from '../export/labels.ts';
 import type { AppContext } from '../http.ts';
 import { CATEGORIES, TEMPLATES, type ItemDef, type TemplateDef, type Text } from '../seed.ts';
 import { ruleOf, type Actor, type ScheduleInput, type TemplateItemInput } from './checklists.ts';
-import { addDays, dateInZone, instantInZone, startOfDayInZone } from './dates.ts';
+import { addDays, dateInZone, daysInMonth, instantInZone, parts, startOfDayInZone } from './dates.ts';
 import { occursOn } from './recurrence.ts';
 
 /** Tables that can hold demo rows, children before their parents (the order of removal). */
@@ -78,11 +78,78 @@ const EXTRA_TEMPLATES: TemplateDef[] = [
   },
 ];
 
+/**
+ * Tasks that two other apps say in their example data they sent here yesterday: Contract Reminder the notice deadline
+ * of the office lease, Document Expiry Tracker the renewal of an expired inspection. Titles, texts and dates are what
+ * those apps would send. Each is the only example checklist from its app, which is how demoRecords finds it.
+ */
+const TASKS: { record: string; app: string; sent: string; title: Text; source: Text; due: (sent: string) => string; detail: (lang: Lang, sent: string) => string }[] = [
+  {
+    record: 'task-contract-deadline',
+    app: 'contract-reminder',
+    sent: '13:40',
+    title: ['Decide on giving notice: Office lease', 'Päätä irtisanomisesta: Toimitilan vuokrasopimus'],
+    source: ['Office lease', 'Toimitilan vuokrasopimus'],
+    due: noticeDeadline,
+    detail: (lang, sent) =>
+      lang === 'fi'
+        ? `Irtisanomisen määräaika: ${dateText(noticeDeadline(sent), lang)}. Viimeinen päivä irtisanoa sopimus, jotta se ei uusiudu.\n\nKumppani: Esimerkkikiinteistöt Oy\n\nViite: VS-2021-004`
+        : `Notice deadline: ${dateText(noticeDeadline(sent), lang)}. Last day to give notice so that the contract does not renew.\n\nPartner: Example Properties Ltd\n\nReference: VS-2021-004`,
+  },
+  {
+    record: 'task-document-renewal',
+    app: 'document-expiry-tracker',
+    sent: '14:10',
+    title: ['Renew Lifting platform inspection', 'Uusittava: Henkilönostimen tarkastus'],
+    source: ['Lifting platform inspection', 'Henkilönostimen tarkastus'],
+    // The inspection expired two days before the task was sent, and such a task is due on the day it is sent.
+    due: (sent) => sent,
+    detail: (lang, sent) =>
+      lang === 'fi'
+        ? `Vanhentui ${dateText(addDays(sent, -2), lang)}.\nNumero tai tunniste: INSP-1177\nKoskee: Henkilönostin\nMyöntäjä: Tarkastuslaitos\nKun uusiminen on tehty, kirjaa uusi päättymispäivä Document Expiry Trackeriin.`
+        : `Expired on ${dateText(addDays(sent, -2), lang)}.\nNumber or identifier: INSP-1177\nConcerns: Lifting platform\nIssued by: Inspection company\nWhen the renewal is done, record the new expiry date in Document Expiry Tracker.`,
+  },
+];
+
+/** The date `months` later, or the last day of a shorter month. */
+function addMonths(date: string, months: number): string {
+  const { year, month, day } = parts(date);
+  const n = year * 12 + month - 1 + months;
+  const [y, m] = [Math.floor(n / 12), (n % 12) + 1];
+  return `${y}-${String(m).padStart(2, '0')}-${String(Math.min(day, daysInMonth(y, m))).padStart(2, '0')}`;
+}
+
+/** Contract Reminder's example lease ends in three months and ten days from today, with a notice period of three months. */
+function noticeDeadline(sent: string): string {
+  return addMonths(addDays(addMonths(addDays(sent, 1), 3), 10), -3);
+}
+
+/** The date as those apps write it: 7.12.2026, or 7 Dec 2026. */
+function dateText(date: string, lang: Lang): string {
+  const { year, month, day } = parts(date);
+  return lang === 'fi' ? `${day}.${month}.${year}` : `${day} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][month - 1]} ${year}`;
+}
+
 const count = (db: Db, sql: string, ...p: (string | number)[]) => (db.prepare(sql).get(...p) as { n: number }).n;
 
 export function demoStatus(db: Db): DemoStatus {
   const items = DEMO_TABLES.reduce((n, t) => n + count(db, `SELECT COUNT(*) AS n FROM ${t} WHERE demo = 1`), 0);
   return { present: items > 0, items };
+}
+
+/**
+ * The addresses of the example checklists that other apps' example data refers to, by the suite's keys, so that the
+ * suite can give them the links. Empty when the app's own address is not known or the checklists are gone.
+ */
+export function demoRecords(db: Db, publicUrl: string | null): Record<string, string> {
+  const records: Record<string, string> = {};
+  if (!publicUrl) return records;
+  const find = db.prepare('SELECT id FROM checklists WHERE demo = 1 AND source_app = ? ORDER BY id LIMIT 1');
+  for (const { record, app } of TASKS) {
+    const row = find.get(app) as { id: number } | undefined;
+    if (row) records[record] = `${publicUrl}/checklists/${row.id}`;
+  }
+  return records;
 }
 
 /**
@@ -271,4 +338,15 @@ function build(ctx: AppContext, caller: SessionUser, lang: Lang, tz: string): vo
   comment(induction, maija, ['Keys and the staff locker are ordered.', 'Avaimet ja henkilökunnan kaappi on tilattu.'], at(day(-1), '14:05'));
   comment(induction, pekka, ['Thanks! I will bring my hygiene passport to my next shift.', 'Kiitos! Tuon hygieniapassin seuraavaan vuoroon.'], at(day(-1), '16:40'));
   start('admin', { dueDate: day(40), assignee: me, title: L(['Quarterly VAT return and review', 'Neljännesvuoden ALV-ilmoitus ja katsaus']) }, at(day(-1), '08:30'), maija);
+
+  // Tasks from other apps, sent yesterday by the administrator. Without a link: the suite gives none to this app.
+  for (const task of TASKS) {
+    const sent = day(-1);
+    const id = ctx.checklists.createTask(
+      { title: L(task.title), detail: task.detail(lang, sent), dueDate: task.due(sent), assigneeId: me.id, source: { app: task.app, title: L(task.source), url: '' }, key: null },
+      me,
+    );
+    const createdAt = at(sent, task.sent);
+    db.prepare('UPDATE checklists SET created_at = ?, updated_at = ? WHERE id = ?').run(createdAt, createdAt, id);
+  }
 }

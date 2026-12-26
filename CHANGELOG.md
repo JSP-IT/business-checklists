@@ -6,6 +6,33 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- **Isolated mode** (`ISOLATED_MODE=true`) for an installation without internet or one that is kept apart from every
+  other system: the app makes no connections to other servers, whatever the other settings say. Single sign-on and the
+  suite features are off, people sign in with passwords, and administrators see a badge on every page and a notice
+  under *Settings*. When everyone has used single sign-on, the setup page gives an administrator a password with a code
+  from the server's log.
+- The example data that JSP-IT Business Suite adds has the two tasks that Contract Reminder and Document Expiry Tracker
+  say they have sent here, and the suite can link them from those apps.
+- Today on the JSP-IT Business Suite dashboard can tell your own checklists from the shared ones and those of others.
+- Signing out of JSP-IT Business Suite, or of any of its apps, now signs you out here too. Before, this app stayed signed
+  in, also for the next person at a shared computer. Those who run single sign-on without the suite set the back-channel
+  logout address at their provider. It works for sign-ins made after the update.
+
+### Changed
+
+- The link back to JSP-IT Business Suite is always in the header. On a phone it was only in the menu.
+
+### Fixed
+
+- Today on the JSP-IT Business Suite dashboard gets the same overdue checklists and checklists due today that this app
+  counts. Managers and administrators did not see there the checklists assigned to other people. Employees still see only
+  their own and the shared ones, and calendar subscriptions do not change.
+- On small screens the ends of the rows on the *Users* and *History* pages, such as the buttons, could be outside the screen,
+  and the page of a template scrolled sideways. Everything now fits, or the table scrolls by itself.
+- A grey smudge in the top left corner is gone: it was the shadow of the hidden link that skips to the content.
+
 ## [0.8.3] - 2026-12-26
 
 ### Changed

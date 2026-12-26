@@ -16,6 +16,12 @@ const MINUTE = 60_000;
 export const SIGN_IN_LIMIT = { max: 120, timeWindow: MINUTE };
 
 /**
+ * Sign-outs that the provider tells about. They all come from the provider's one address, also when an administrator
+ * ends everyone's sessions at once, and a refused one would leave a session open.
+ */
+export const LOGOUT_LIMIT = { max: 6000, timeWindow: MINUTE };
+
+/**
  * The JSP-IT Business Suite endpoints. The dashboard asks the summary, the feed and the notifications when a person
  * opens it (and keeps the answers for a while), the calendars ask the agenda every few minutes for each person, and
  * other apps send tasks and ask how they are doing.

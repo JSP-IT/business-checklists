@@ -43,7 +43,7 @@ describe('single sign-on', () => {
       return undefined;
     });
     renderWithProviders(<AppRoutes />);
-    expect(await screen.findByRole('link', { name: 'Back to JSP-IT Business Suite' })).toHaveAttribute('href', 'https://suite.example.test');
+    for (const link of await screen.findAllByRole('link', { name: 'JSP-IT Business Suite' })) expect(link).toHaveAttribute('href', 'https://suite.example.test/');
     await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://auth.example.test/logout?id_token_hint=x'));
   });
@@ -139,5 +139,47 @@ describe('single sign-on', () => {
     renderWithProviders(<AppRoutes />, { path: '/settings' });
     expect(await screen.findByText('You sign in with single sign-on. Change your password and other sign-in details there.')).toBeInTheDocument();
     expect(screen.queryByLabelText('Current password')).not.toBeInTheDocument();
+  });
+});
+
+describe('isolated mode', () => {
+  const settings = (isolated: boolean, locale: 'en' | 'fi') => (url: string) => {
+    if (url === '/api/auth/status') return { body: { setupRequired: false, user: { ...admin, locale }, localLogin: true, sso: null, ...(isolated ? { isolated: true } : {}) } };
+    if (url === '/api/settings') return { body: { organizationName: '' } };
+    if (url === '/api/categories') return { body: [] };
+    return undefined;
+  };
+
+  it.each([
+    ['en', 'Isolated', /makes no outbound connections/],
+    ['fi', 'Eristetty', /ei ota yhteyksiä ulospäin/],
+  ] as const)('is told to administrators on every page and on the settings page in %s', async (locale, badge, notice) => {
+    mockFetch(settings(true, locale));
+    renderWithProviders(<AppRoutes />, { path: '/settings', locale });
+    expect((await screen.findAllByText(badge)).length).toBeGreaterThan(0);
+    expect(screen.getByText(notice)).toBeInTheDocument();
+  });
+
+  it('shows nothing of it otherwise', async () => {
+    mockFetch(settings(false, 'en'));
+    renderWithProviders(<AppRoutes />, { path: '/settings' });
+    await screen.findByRole('heading', { name: 'Settings' });
+    expect(screen.queryByText('Isolated')).not.toBeInTheDocument();
+    expect(screen.queryByText(/outbound connections/)).not.toBeInTheDocument();
+  });
+
+  it('asks for the code of the log when no administrator has a password', async () => {
+    const calls = mockFetch((url) => {
+      if (url === '/api/auth/status') return { body: { setupRequired: true, setupCode: true, user: null, localLogin: true, sso: null } };
+      if (url === '/api/auth/setup') return { status: 400, body: { error: 'wrong_setup_code', message: 'The code is not correct' } };
+      return undefined;
+    });
+    renderWithProviders(<AppRoutes />);
+    await userEvent.type(await screen.findByLabelText('Code'), 'guess');
+    expect(screen.queryByLabelText(/Organization name/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Create account/ }));
+    expect(await screen.findByText(/The code is not correct/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Code')).toHaveAttribute('aria-invalid', 'true');
+    expect(JSON.parse(String(calls.find((c) => c.url === '/api/auth/setup')?.init.body))).toMatchObject({ code: 'guess' });
   });
 });

@@ -115,8 +115,9 @@ export function LoginPage() {
 
 export function SetupPage() {
   const { t, locale } = useI18n();
-  const { refresh } = useAuth();
-  const [form, setForm] = useState({ name: '', email: '', password: '', organizationName: '' });
+  const { refresh, status } = useAuth();
+  const needsCode = Boolean(status?.setupCode);
+  const [form, setForm] = useState({ name: '', email: '', password: '', organizationName: '', code: '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
@@ -130,19 +131,25 @@ export function SetupPage() {
       await api.post('/api/auth/setup', { ...form, locale });
       await refresh();
     } catch (err) {
-      setErrors(fieldErrors(err));
+      setErrors(err instanceof ApiError && err.code === 'wrong_setup_code' ? { code: t('setup.wrongCode') } : fieldErrors(err));
       setError(err);
       setBusy(false);
     }
   };
 
   return (
-    <AuthFrame title={t('setup.title')} text={t('setup.text')}>
-      {error !== null && <Notice kind="error">{errorMessage(error, t)}</Notice>}
+    <AuthFrame title={t('setup.title')} text={t(needsCode ? 'setup.textAgain' : 'setup.text')}>
+      {error !== null && <Notice kind="error">{error instanceof ApiError && error.status === 429 ? t('auth.rateLimited') : errors.code ? t('common.fixErrors') : errorMessage(error, t)}</Notice>}
       <form onSubmit={submit} className="form" noValidate>
-        <Field label={t('setup.organization')} hint={t('setup.organizationHint')} error={errors.organizationName} optional>
-          {(p) => <input {...p} autoComplete="organization" value={form.organizationName} onChange={set('organizationName')} />}
-        </Field>
+        {needsCode ? (
+          <Field label={t('setup.code')} hint={t('setup.codeHint')} error={errors.code}>
+            {(p) => <input {...p} autoComplete="off" spellCheck={false} required value={form.code} onChange={set('code')} />}
+          </Field>
+        ) : (
+          <Field label={t('setup.organization')} hint={t('setup.organizationHint')} error={errors.organizationName} optional>
+            {(p) => <input {...p} autoComplete="organization" value={form.organizationName} onChange={set('organizationName')} />}
+          </Field>
+        )}
         <Field label={t('setup.name')} error={errors.name}>
           {(p) => <input {...p} autoComplete="name" required value={form.name} onChange={set('name')} />}
         </Field>

@@ -34,8 +34,8 @@ or cancelled), `already_open`, `template_archived`, `unknown_user` (the responsi
 | Method | Path | Role | Description |
 |---|---|---|---|
 | GET | `/api/health` | – | `{ "status": "ok" }` |
-| GET | `/api/auth/status` | – | `{ setupRequired, user, organizationName, localLogin, sso, suiteUrl, suiteBar, canChangePassword }`. `suiteBar` is `true` when the suite bar may be shown (see [Suite bar](#suite-bar)). `sso` is `{ providerName }` when single sign-on is on, otherwise `null`. With single sign-on only (`AUTH_LOCAL_LOGIN=false`) also `ssoAuto` and `signedOut`: `ssoAuto` is `true` when nobody is signed in and the sign-in page should go straight to `/auth/oidc/login`; the response then sets the 60-second cookie `bc_sso_auto`, and while it lasts `ssoAuto` is `false` (loop guard). `signedOut` is `true` after sign-out (cookie `bc_signed_out`, 10 minutes, cleared at the next signed-in status), and then `ssoAuto` is `false`. |
-| POST | `/api/auth/setup` | – | First administrator `{ name, email, password, locale }`; only on an empty database. `404` with `AUTH_LOCAL_LOGIN=false`. |
+| GET | `/api/auth/status` | – | `{ setupRequired, user, organizationName, localLogin, sso, suiteUrl, suiteBar, canChangePassword }`. `suiteBar` is `true` when the suite bar may be shown (see [Suite bar](#suite-bar)). `sso` is `{ providerName }` when single sign-on is on, otherwise `null`. With single sign-on only (`AUTH_LOCAL_LOGIN=false`) also `ssoAuto` and `signedOut`: `ssoAuto` is `true` when nobody is signed in and the sign-in page should go straight to `/auth/oidc/login`; the response then sets the 60-second cookie `bc_sso_auto`, and while it lasts `ssoAuto` is `false` (loop guard). `signedOut` is `true` after sign-out (cookie `bc_signed_out`, 10 minutes, cleared at the next signed-in status), and then `ssoAuto` is `false`. `setupCode` is `true` when setup asks for a code from the server's log, and `isolated` is `true` for administrators in isolated mode; otherwise they are left out. |
+| POST | `/api/auth/setup` | – | First administrator `{ name, email, password, locale }`; only on an empty database. `404` with `AUTH_LOCAL_LOGIN=false`. In isolated mode, when there are users but no administrator has a password, it needs `code` from the server's log (`400` with `wrong_setup_code` otherwise); if the email address is an existing user's, that user gets the password. |
 | POST | `/api/auth/login` | – | `{ email, password }`. `404` with `AUTH_LOCAL_LOGIN=false`. |
 | POST | `/api/auth/logout` | – | Ends the session. For a single sign-on session the response has `logoutUrl`, the provider's sign-out address, where the client goes next. With single sign-on only it sets the `bc_signed_out` cookie, so the sign-in page shows a notice instead of going to the provider again. |
 | GET | `/api/me` | employee | The signed-in user |
@@ -44,12 +44,13 @@ or cancelled), `already_open`, `template_archived`, `unknown_user` (the responsi
 
 ## Single sign-on
 
-These are browser navigations outside `/api`, available when `OIDC_ISSUER` is set (otherwise `404`).
+These are outside `/api` and available when `OIDC_ISSUER` is set (otherwise `404`). The first two are browser navigations.
 
 | Method | Path | Description |
 |---|---|---|
 | GET | `/auth/oidc/login?next=<path>` | Starts sign-in at the provider (authorization code flow with PKCE). `next` is a local path to return to. |
 | GET | `/auth/oidc/callback` | The provider returns here (`PUBLIC_URL/auth/oidc/callback`). Starts a session and redirects to `next`, or shows why sign-in failed (`400`, `403` or `503`). |
+| POST | `/auth/oidc/backchannel-logout` | The provider tells that a session has ended there (OpenID Connect Back-Channel Logout 1.0): a form with `logout_token`. Ends the app's sessions of the token's `sid`, or without it all the single sign-on sessions of its `sub`. `200` with an empty body, also when there were none; `400` with `error: "invalid_request"` for a token that is not valid; `503` with `error: "unavailable"` when the provider's keys cannot be read. |
 
 ## JSP-IT Business Suite summary
 
@@ -164,26 +165,33 @@ Accept-Language: en
   "app": "business-checklists",
   "date": "2026-12-07",
   "items": [
-    { "id": "checklist:12:due", "kind": "agenda", "time": "2026-12-07T00:00:00+02:00", "allDay": true, "title": "Checklist due: Opening routine", "detail": "Your checklist, 2 of 6 items done", "tone": "warning", "url": "https://checklists.example.com/checklists/12" },
-    { "id": "checklist:9:completed", "kind": "activity", "time": "2026-12-07T08:41:12+02:00", "allDay": false, "title": "Checklist completed: Cash register check", "detail": "Completed by Shop Employee", "tone": "good", "url": "https://checklists.example.com/checklists/9" }
+    { "id": "checklist:12:due", "kind": "agenda", "time": "2026-12-07T00:00:00+02:00", "allDay": true, "title": "Checklist due: Opening routine", "detail": "Your checklist, 2 of 6 items done", "tone": "warning", "url": "https://checklists.example.com/checklists/12", "mine": true },
+    { "id": "checklist:9:completed", "kind": "activity", "time": "2026-12-07T08:41:12+02:00", "allDay": false, "title": "Checklist completed: Cash register check", "detail": "Completed by Shop Employee", "tone": "good", "url": "https://checklists.example.com/checklists/9", "mine": false }
   ]
 }
 ```
 
-- `agenda` (all day): open checklists due on the date that are the person's own or shared with the team, own ones
-  first, and on a later date also the checklists that the schedules will create (see the agenda below). `tone` is
-  `danger` for a date before today in `tz`, `warning` for today and `neutral` for later dates. A checklist of a
+- `agenda` (all day): open checklists due on the date that the person can see like in the checklist list (employees:
+  their own and shared ones; managers and admins: all), own ones first, then shared ones, and on a later date also the checklists that the schedules will create (see the agenda below). `tone` is
+  `danger` for a date before today in `tz`, `warning` for today and `neutral` for later dates; the title of an overdue one says so. A checklist of a
   schedule has the id `schedule:<schedule id>:<occurrence date>`, other checklists `checklist:<id>:due`.
 - `activity` (`good`): checklists completed during the day, up to now, that the person can see like in the
-  checklist list (employees: their own and shared ones; managers and admins: all), with who completed them.
+  checklist list, with who completed them.
+- `mine` is `true` for a checklist that is assigned to the person or that they completed, compared by the user, and
+  `false` for a shared one and another person's.
 - At most 50 items, sorted by `time`. Titles are cut to 160 characters.
 
 ## JSP-IT Business Suite agenda
 
 `GET /api/suite/agenda` gives the suite's calendars the person's checklists of a range of days. It is authenticated
-like the summary, with the same errors and the same visibility as the feed's agenda. `from` and `to` (`YYYY-MM-DD`,
+like the summary, with the same errors. `from` and `to` (`YYYY-MM-DD`,
 inclusive, `to` not before `from`, at most 92 days) are required; `tz` (an IANA time zone) defines the days and
 defaults to the server's time zone. Anything else gives `400` with `error: "validation"`.
+
+`scope` (optional) chooses whose checklists. Without it there are the person's own and the shared ones, for a personal
+calendar. `scope=all`, which the dashboard's Today uses, gives every checklist that the person can see in the app, as in
+the feed: with it the items before today are as many as the summary's `overdue`, and the items of today as many as
+`due_today`, as long as the range covers them. Any other value is ignored.
 
 ```
 GET /api/suite/agenda?from=2026-12-01&to=2026-12-31&tz=Europe/Helsinki
@@ -198,19 +206,21 @@ Accept-Language: en
   "from": "2026-12-01",
   "to": "2026-12-31",
   "items": [
-    { "id": "checklist:12:due", "kind": "agenda", "time": "2026-12-07T00:00:00+02:00", "allDay": true, "title": "Checklist due: Opening routine", "detail": "Your checklist, 2 of 6 items done", "tone": "warning", "url": "https://checklists.example.com/checklists/12" },
-    { "id": "schedule:3:2026-12-11", "kind": "agenda", "time": "2026-12-11T00:00:00+02:00", "allDay": true, "title": "Checklist due: Weekly office maintenance", "detail": "Shared with the team, recurring, 5 items", "tone": "neutral", "url": "https://checklists.example.com/templates/7" }
+    { "id": "checklist:12:due", "kind": "agenda", "time": "2026-12-07T00:00:00+02:00", "allDay": true, "title": "Checklist due: Opening routine", "detail": "Your checklist, 2 of 6 items done", "tone": "warning", "url": "https://checklists.example.com/checklists/12", "mine": true },
+    { "id": "schedule:3:2026-12-11", "kind": "agenda", "time": "2026-12-11T00:00:00+02:00", "allDay": true, "title": "Checklist due: Weekly office maintenance", "detail": "Shared with the team, recurring, 5 items", "tone": "neutral", "url": "https://checklists.example.com/templates/7", "mine": false }
   ]
 }
 ```
 
 - Every item is an all-day `agenda` item at the start of its due date in `tz`, as in the feed: the open checklists
-  due in the range that are the person's own or shared, and the checklists that active schedules of active templates
+  due in the range, and the checklists that active schedules of active templates
   will create after today and that will be due in the range (recurring checklists expanded). Those link to their
   template until the schedule creates them.
 - Ids are stable: a checklist of a schedule is `schedule:<schedule id>:<occurrence date>` before and after the
   schedule creates it, and every item has the same id as in the feed of its day.
-- At most 500 items, sorted by `time` and then `id`.
+- An open checklist stays on its due date with the tone `danger` until it is completed or cancelled. With `scope=all` its
+  title says that it is overdue; without it the title stays the same, as calendars keep it.
+- At most 500 items, sorted by `time` and then `id`: the first ones, or with `scope=all` the ones nearest to now.
 
 ## JSP-IT Business Suite demo data
 
@@ -219,10 +229,14 @@ summary. `GET` needs any role in the app; `POST` and `DELETE` need the `admin` r
 answer:
 
 ```json
-{ "contract": 1, "app": "business-checklists", "demo": { "present": true, "items": 257 } }
+{ "contract": 1, "app": "business-checklists", "demo": { "present": true, "items": 257, "records": {
+  "task-contract-deadline": "https://checklists.example.com/checklists/41",
+  "task-document-renewal": "https://checklists.example.com/checklists/42" } } }
 ```
 
 `items` is the number of demo records stored now (rows of every kind, including checklist items and comments).
+`records` has the addresses of the demo checklists that the demo data of other apps refers to, so that the suite can
+link them there; a checklist that is gone is left out, and without demo data there is no `records`.
 
 | Method | Path | Description |
 |---|---|---|
@@ -230,12 +244,15 @@ answer:
 | POST | `/api/suite/demo?tz=<IANA zone>` | Replaces any demo data with a fresh set in the language of `Accept-Language` (`fi` or `en`, default `en`), dated relative to today in `tz` (default: the server's time zone; an invalid zone gives `400`). |
 | DELETE | `/api/suite/demo` | Removes the demo data and nothing else. |
 
-- The demo is a small café company: four demo users (Maija Virtanen, Juha Nieminen, Sanna Korhonen and Pekka
-  Mäkinen, with `@demo.invalid` addresses), the five sample categories (existing categories with the same name are
+- The demo is a small café company: four demo users (Maija Virtanen, Juha Nieminen, Sanna Koivisto and Pekka
+  Heinonen, with `@demo.invalid` addresses), the five sample categories (existing categories with the same name are
   used as they are), nine templates with eight schedules, a week of history and 20–30 checklists: completed ones,
   one completed earlier today, overdue ones, ones due today, this week, this month and later, with comments. The
   administrator who adds it is responsible for several checklists and schedules. The company name is filled in only
   when it is empty.
+- Two of the checklists are tasks that Contract Reminder and Document Expiry Tracker say in their own demo data they
+  have sent here: the notice deadline of the office lease and the renewal of an expired inspection. They name the app
+  they came from, without a link to it.
 - Every row the demo creates is marked (`demo` column, migration `003`), and so are the checklists that demo
   schedules create later. Real data is never changed when the demo is added. The app sends no email, reminders or
   webhooks, so demo data never notifies anyone; the suite endpoints show it like real data.

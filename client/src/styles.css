@@ -185,10 +185,10 @@ a:hover {
   color: var(--primary);
   padding: 10px 16px;
   border-radius: var(--radius-sm);
-  box-shadow: var(--shadow-lg);
 }
 .skip-link:focus {
   top: 12px;
+  box-shadow: var(--shadow-lg);
 }
 
 .muted {
@@ -250,20 +250,35 @@ a:hover {
   font-size: 0.8rem;
   color: var(--sidebar-muted);
 }
-.sidebar__suite {
+.badge--isolated {
+  background: #ffe7ad;
+  color: #4a3200;
+  padding: 0 8px;
+  font-size: 0.75rem;
+}
+/* The link back to the suite, on the dark sidebar and top bar. */
+.suite-link {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  align-self: flex-start;
+  flex: none;
   padding: 4px 8px;
   border-radius: 8px;
   font-size: 0.85rem;
-  color: var(--sidebar-muted);
+  color: var(--sidebar-text);
   text-decoration: none;
 }
-.sidebar__suite:hover {
+.suite-link:hover,
+.suite-link:focus-visible {
   color: #fff;
+  text-decoration: underline;
   background: rgb(255 255 255 / 6%);
+}
+.suite-link:focus-visible {
+  outline-color: var(--sidebar-accent);
+}
+.suite-link__short {
+  display: none;
 }
 .sidebar__suite-row {
   display: flex;
@@ -478,17 +493,26 @@ a:hover {
     display: flex;
     align-items: center;
     gap: 10px;
+    min-width: 0;
     font-weight: 650;
+    line-height: 1.2;
+  }
+  .topbar__brand svg {
+    flex: none;
+  }
+  .topbar .suite-link {
+    min-height: 44px;
+    padding: 0 6px;
   }
   .topbar .icon-button {
     color: #fff;
   }
-  /* On small screens the bell sits in the top bar, outside the menu. */
+  /* On small screens the link back to the suite and the bell sit in the top bar, outside the menu. */
   .topbar__bell {
     display: inline-grid;
     margin-left: auto;
   }
-  .sidebar__bell {
+  .sidebar__suite-row {
     display: none;
   }
   .sidebar {
@@ -545,6 +569,7 @@ a:hover {
 }
 .page-header__actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -591,9 +616,11 @@ a:hover {
   margin-top: 20px;
 }
 
+/* A table that is too wide scrolls here, not the page. The position keeps its hidden texts inside too. */
 .table-card {
+  position: relative;
   padding: 0;
-  overflow: hidden;
+  overflow: auto;
 }
 
 .empty {
@@ -847,8 +874,20 @@ fieldset:disabled textarea {
   gap: 12px;
 }
 @media (max-width: 640px) {
+  .suite-link__full {
+    display: none;
+  }
+  .suite-link__short {
+    display: inline;
+  }
   .form-grid {
     grid-template-columns: 1fr;
+  }
+}
+/* The narrowest phones: the name of the app needs the room of its logo. */
+@media (max-width: 359px) {
+  .topbar__brand svg {
+    display: none;
   }
 }
 
@@ -1074,6 +1113,20 @@ fieldset:disabled textarea {
   color: var(--muted);
   font-size: 0.875rem;
 }
+/* Two narrow cards side by side: the icon above the text, as beside it long words would not fit. */
+@media (max-width: 400px) {
+  .kpi {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 8px;
+    padding: 14px;
+  }
+  .kpi__icon {
+    grid-row: auto;
+  }
+  .kpi__label {
+    overflow-wrap: anywhere;
+  }
+}
 .kpi--danger .kpi__icon {
   background: var(--a-overdue-bg);
   color: var(--a-overdue-fg);
@@ -1161,6 +1214,9 @@ fieldset:disabled textarea {
   justify-content: flex-end;
   flex-wrap: wrap;
 }
+.table__email {
+  overflow-wrap: anywhere;
+}
 .table select {
   min-height: 34px;
   padding: 4px 8px;
@@ -1170,7 +1226,15 @@ fieldset:disabled textarea {
   color: var(--muted);
 }
 
+.table .inline-form {
+  flex-wrap: wrap;
+}
+
 @media (max-width: 760px) {
+  .table--responsive,
+  .table--responsive tbody {
+    display: block;
+  }
   .table--responsive thead {
     position: absolute;
     width: 1px;
@@ -1191,6 +1255,17 @@ fieldset:disabled textarea {
     padding: 2px 0;
     border: 0;
     text-align: right;
+    overflow-wrap: anywhere;
+  }
+  /* The label on the left, and everything in the cell under each other on the right. */
+  .table--responsive td[data-label] {
+    display: grid;
+    grid-template-columns: fit-content(40%) minmax(0, 1fr);
+    gap: 2px 12px;
+  }
+  .table--responsive td[data-label] > * {
+    grid-column: 2;
+    justify-self: end;
   }
   .table--responsive td::before {
     content: attr(data-label);
@@ -1204,6 +1279,9 @@ fieldset:disabled textarea {
   }
   .table--responsive .table__actions {
     justify-content: flex-start;
+  }
+  .table--responsive .table__sub {
+    justify-content: flex-end;
   }
 }
 

@@ -46,12 +46,18 @@ unbounded number of checklists).
   session. Refreshes run once per session at a time. The dashboard's answer is checked for its shape and shown as
   plain text; only `http`/`https` links are shown, the notification panel's link only under `SUITE_URL`, and
   redirects are not followed. The bar's routes need the session, and the dismissal also the CSRF header.
+- **Isolated mode (`ISOLATED_MODE=true`):** every connection to another server goes through one function
+  (`server/src/outbound.ts`), which then refuses before anything is opened; the linter keeps other code from connecting.
+  Single sign-on and the suite endpoints are off. When no administrator has a password, the setup page opens again for one,
+  only with a code from the server's log that changes at every start; wrong codes are rate-limited per IP.
 - **Rate limits:** starting single sign-on and its callback, each suite endpoint and the suite bar's routes are
   rate-limited per client address (429 with `Retry-After`).
 - **Sessions:** 256-bit random tokens in an `HttpOnly`, `SameSite=Strict` cookie (`Secure` when
   `COOKIE_SECURE=true`, the default in production). The database stores only a SHA-256 hash of the token.
   Sessions expire after inactivity (`SESSION_IDLE_MINUTES`) and a maximum age (`SESSION_MAX_HOURS`), and are
-  revoked when a user is disabled, their role changes or their password is reset.
+  revoked when a user is disabled, their role changes or their password is reset. Single sign-on sessions also end when
+  the provider sends a logout token (`POST /auth/oidc/backchannel-logout`), checked like an ID token. The request takes no
+  cookie and needs no CSRF header, because the provider's signature is the authorization.
 - **Authorization:** roles (employee, manager, administrator) are checked on the server for every request.
   Employees can read and change only checklists assigned to them or shared; others return `404`, also in list
   results and exports. There is always at least one active administrator.

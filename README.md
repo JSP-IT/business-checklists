@@ -24,6 +24,8 @@ Everything runs on your own server with a single SQLite file. No external AI ser
 - [Screenshots](#screenshots)
 - [Quick start](#quick-start)
 - [Usage](#usage)
+- [Operating Modes and Deployment Options](#operating-modes-and-deployment-options)
+- [Integrations with other JSP-IT applications](#integrations-with-other-jsp-it-applications)
 - [Recurrence rules](#recurrence-rules)
 - [Configuration](#configuration)
 - [Roles and permissions](#roles-and-permissions)
@@ -209,6 +211,125 @@ curl -b jar -o history.csv 'http://localhost:3000/api/checklists/export.csv?stat
 
 All endpoints are listed in [docs/api.md](docs/api.md).
 
+## Operating Modes and Deployment Options
+
+Business Checklists works on its own, without JSP-IT Business Suite: one server with its own accounts, used with a
+browser. That is the default, and until you set up single sign-on or the suite it connects to no other server.
+
+| Mode | Support | In this app |
+| --- | --- | --- |
+| Standalone | Supported | The default. The first visitor makes the administrator account; no other service is needed. |
+| Server | Supported | The only way to run it: one process or container, with its SQLite file. |
+| Local | Not supported | Routines are shared by many people, so nothing is kept only in one browser. The server itself can run on your own computer. |
+| Offline | Not supported | Ticking an item needs a connection to the app's server. The internet is not needed. |
+| Isolated | Supported **from the next release** | `ISOLATED_MODE=true` stops every outbound connection. See [Isolated mode](#isolated-mode). |
+| Headless | Not applicable | There is no command-line tool, as people do the ticking. Scripts can use the [JSON API](#using-the-api). |
+| Suite-integrated | Supported | Single sign-on, the dashboard, and tasks from other apps. See [Integrations](#integrations-with-other-jsp-it-applications). |
+
+| | |
+| --- | --- |
+| Needs a server | Yes, your own: Docker, or Node.js 24. One process per database. |
+| Internet | Not needed in use, when the single sign-on provider and the dashboard are in your own network or not used |
+| Local network | From the browsers to the server |
+| Sign-in | Email and password, [single sign-on](#single-sign-on-and-jsp-it-business-suite), or both |
+| Where the data is | In one SQLite file on the server (`DATABASE_PATH`; in Docker the volume `business-checklists-data`) |
+| Data this app owns | Templates and their versions, schedules, checklists with their notes, comments and history, and categories |
+| Synchronization | None. Every browser uses the same server. |
+| Backup and restore | See [Backup and restore](#backup-and-restore) |
+
+### Isolated mode
+
+With `ISOLATED_MODE=true` the app opens no connection to any other server, whatever the other settings say.
+
+- **What is off.** Single sign-on, the link to the dashboard, the bell and the messages are off, and the addresses that
+  the suite and its other apps call (`/api/suite/…`) answer *not found*, so no tasks come in. The settings that are
+  ignored are named in the server's log at start, without their values. `AUTH_LOCAL_LOGIN=false` is ignored too,
+  because passwords are the only way to sign in.
+- **What shows it.** Administrators see an *Isolated* badge on every page and a notice under *Settings*.
+- **If everyone has used single sign-on,** no administrator has a password. The setup page then opens again. It gives a
+  password and the administrator role to the person whose email address is typed, or makes a new account if there is
+  none with that address. It asks for a code that is only in the server's log and changes at every start:
+
+  ```bash
+  docker compose logs business-checklists | grep '"code"'
+  ```
+
+  The others get their passwords from that administrator under *Users*.
+- **What stays.** Everything else, also the checklists that came as tasks from other apps, with their links.
+- **A typing error stops the start.** The value is `true` or `false`; anything else is refused, so that an installation
+  does not connect out by mistake.
+
+### When something is not available
+
+- **The app's server:** the pages do not work, and nothing is saved in the browser for later. When the server is back, it
+  creates the scheduled checklists of the last 7 days that were missed.
+- **The internet:** no effect on the app itself.
+- **The single sign-on provider:** signing in through it fails with a page that says so. People who are signed in go on,
+  and passwords work if they are on.
+- **The suite's dashboard:** the bell and the messages are missing; the rest works.
+- **An app that sent a task:** the checklist is here and can be completed; only its link to the source does not open.
+
+### Examples
+
+- **A café with one computer:** `docker compose up -d --build` as in [Quick start](#quick-start). It answers only on that
+  computer. For the phones of the staff, put a reverse proxy with HTTPS in front of it and set `COOKIE_SECURE=true` and
+  `TRUST_PROXY=true`.
+- **In the suite:** the suite's Compose file sets `PUBLIC_URL`, `OIDC_ISSUER`, the client secret, `SUITE_URL` and
+  `SUITE_INTERNAL_URL` for you, and people sign in once for all the apps.
+- **In a network without internet.** Fetch the image on another computer, carry the file over, and start it isolated:
+
+  ```bash
+  docker pull ghcr.io/jsp-it/business-checklists:<version>
+  docker save -o business-checklists.tar ghcr.io/jsp-it/business-checklists:<version>
+  # on the server without internet
+  docker load -i business-checklists.tar
+  docker run -d --name business-checklists --restart unless-stopped -p 127.0.0.1:3000:3000 \
+    -v business-checklists-data:/data -e TZ=Europe/Helsinki -e COOKIE_SECURE=false -e ISOLATED_MODE=true \
+    ghcr.io/jsp-it/business-checklists:<version>
+  ```
+
+  `COOKIE_SECURE=false` is only for plain HTTP; leave it out when a reverse proxy serves the app over HTTPS.
+
+**Limitations:** one server process per database, and no email, reminders or webhooks in any mode. How the modes work in
+the whole suite: [operating modes](https://github.com/JSP-IT/jsp-business-suite/blob/main/docs/operating-modes.md).
+
+## Integrations with other JSP-IT applications
+
+Every integration is optional. Business Checklists calls no other business app: the others send tasks here or read
+deadlines, and only the suite's dashboard is called from here.
+
+| Application | Integration | Data exchanged | Requirements |
+| --- | --- | --- | --- |
+| Meeting Minutes, Contract Reminder, Document Expiry Tracker, Handover Log, Business Calendar | **Tasks**, to this app | In: title, details, due date, responsible person's email, and the source's title and link. Back, when the other app asks: open, done or cancelled. | Single sign-on in both; `SUITE_TASK_URLS` in the sending app |
+| Business Calendar, Meeting Minutes | **Deadlines**, from this app | Titles, due dates and links of the checklists the person sees, also coming ones of schedules | Single sign-on in both; `SUITE_AGENDA_URLS` in the other app |
+| JSP-IT Business Suite | **Dashboard**, from this app | The person's counts, checklists of the day and notifications | Single sign-on |
+| JSP-IT Business Suite | **Bell and messages**, to this app | Number of unread notifications, and the administrators' messages | Single sign-on, `SUITE_URL` |
+| JSP-IT Business Suite | **Example data, export and import**, both ways | Example records; all of the app's own data as one JSON document | Single sign-on, administrator |
+
+**Files:** checklists as PDF and CSV and the history as CSV, for any program. There is no file import in the app.
+
+**A decision becomes work.** The board decides that the fire extinguishers are serviced by Friday. The secretary sends the
+action item from Meeting Minutes, and Jari finds it in his *My checklists* with a link to the meeting. When he
+completes it, Meeting Minutes shows the action item as done.
+
+**A deadline becomes work.** The notice period of the office lease ends in three weeks. The person in charge sends the
+deadline from Contract Reminder, and the checklist here is due on the last day to give notice.
+
+**Deadlines side by side.** Business Calendar shows Monday's opening checklist beside the day's meetings and bookings.
+
+- **Configuration:** here only single sign-on and `SUITE_URL`; the addresses of this app are set in the apps that call it.
+  See [Configuration](#configuration) and [Single sign-on and JSP-IT Business Suite](#single-sign-on-and-jsp-it-business-suite).
+- **Sign-in and roles:** every call has the signed-in person's own access token, and that person's role here applies.
+  Everyone with a role may send a task; an employee's task always goes to the employee, while managers and
+  administrators can give it to anyone. There are no shared service accounts.
+- **Who owns the data:** the checklist made from a task belongs to this app, and the meeting, contract or document to the
+  app it came from. Changing one does not change the other. Sending the same task again does not make a second checklist.
+- **When the other side is away or this app is isolated:** the sending app says that Business Checklists does not answer,
+  and nothing is created. See [When something is not available](#when-something-is-not-available).
+- **Limitations:** a task becomes a new checklist with one item. It cannot be added to an existing checklist.
+
+How the apps of the suite work together: [app connections](https://github.com/JSP-IT/jsp-business-suite/blob/main/docs/app-connections.md).
+
 ## Recurrence rules
 
 A schedule creates one checklist for every date that matches its rule, from the start date up to the optional
@@ -259,8 +380,9 @@ All settings are environment variables; see [.env.example](.env.example).
 | `OIDC_CLIENT_SECRET` | – | The client secret (or `OIDC_CLIENT_SECRET_FILE`, a file that holds it). |
 | `OIDC_PROVIDER_NAME` | – | Name on the sign-in button, for example `JSP-IT Business Suite`. |
 | `AUTH_LOCAL_LOGIN` | `true` | `false` turns off password sign-in, the first-run setup page and user and password management when single sign-on is on. |
-| `SUITE_URL` | – | Address of the JSP-IT Business Suite dashboard, linked from the navigation. With single sign-on it also turns on the [suite bar](#notifications-and-messages-in-the-suite) (the bell and the administrators' messages). |
+| `SUITE_URL` | – | Address of the JSP-IT Business Suite dashboard. The link back to it is first in the sidebar, or in the top bar on small screens. With single sign-on it also turns on the [suite bar](#notifications-and-messages-in-the-suite) (the bell and the administrators' messages). |
 | `SUITE_INTERNAL_URL` | `SUITE_URL` | The dashboard's address for calls from this server (the suite bar), for example `http://portal:8080` inside the suite's network. |
+| `ISOLATED_MODE` | `false` | `true`: no connections to other servers at all, whatever the settings above say. `true` or `false`; anything else stops the start. See [Isolated mode](#isolated-mode). |
 
 Administrators set the **organization name** shown on PDF exports under *Settings*; managers maintain the
 categories there.
@@ -295,6 +417,8 @@ data to another installation.
 Register the app at the provider as a confidential client with:
 
 - redirect URI `PUBLIC_URL/auth/oidc/callback`, post-logout redirect URI `PUBLIC_URL/`;
+- back-channel logout URL `<address of the app>/auth/oidc/backchannel-logout`, with the session id (`sid`) in the token.
+  The provider calls it, so the address must be one that the provider reaches;
 - PKCE (`S256`) and the scopes `openid profile email`;
 - the person's roles for the client in the claim `resource_access.<client id>.roles` (Keycloak's client roles):
   `employee`, `manager` or `admin`. With several roles the most privileged one counts.
@@ -313,7 +437,10 @@ Then set `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `PUBLIC_URL` 
   back to the page the person wanted, so a person already signed in there gets in without a click. It stays, with
   its button, after signing out (with a notice), when the session has ended, and for a minute after it last went to
   the provider, so that a browser that does not keep the app's cookies cannot loop.
-- **Signing out** also ends the session at the provider.
+- **Signing out** also ends the session at the provider. When the person signs out somewhere else, such as on the suite's
+  dashboard or in another app, or an administrator ends their session at the provider, the provider tells the app
+  (OpenID Connect Back-Channel Logout), and the session here ends at once. An open page then goes to the sign-in at its
+  next request. Sessions with a password, and those in other browsers, stay.
 - **Suite summary.** `GET /api/suite/summary` answers the suite dashboard with the numbers of overdue checklists,
   checklists due today, the person's own open checklists and shared open checklists, counted with the person's own
   permissions, each linking to the filtered checklist list. It accepts only the provider's access tokens whose
@@ -324,12 +451,14 @@ Then set `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `PUBLIC_URL` 
   others on checklists the person is responsible for. It is authenticated like the summary, for every role. See
   [Notifications and messages](#notifications-and-messages-in-the-suite).
 - **Suite feed.** `GET /api/suite/feed?date=YYYY-MM-DD&tz=<IANA zone>` gives the suite dashboard's "Today" feed the
-  person's own and shared open checklists due on the day, and the checklists the person can see that were completed
-  during the day (up to now), with who completed them. Without `date` and `tz` the day is today in the server's time
+  open checklists due on the day and the checklists completed during it (up to now), with who completed them: all that
+  the person can see in the app, each marked as the person's own or not. Without `date` and `tz` the day is today in the server's time
   zone. It is authenticated like the summary.
 - **Suite agenda.** `GET /api/suite/agenda?from=YYYY-MM-DD&to=YYYY-MM-DD&tz=<IANA zone>` gives the suite's calendars
-  the person's agenda of up to 92 days: the same checklists as the feed's agenda on every day of the range, and the
-  checklists that the schedules will create, so recurring checklists show up in advance. A checklist keeps its id
+  the person's agenda of up to 92 days: their own and the shared open checklists, and those that the schedules will
+  create, so recurring checklists show up in advance. With `scope=all`, for the dashboard's Today, it has every checklist
+  the person can see, by the same rule as the numbers of the summary. An overdue checklist stays until it is done. A
+  checklist keeps its id
   when its schedule creates it, and has the feed's id on the same day. It is authenticated like the summary.
 - **Suite demo data.** `GET /api/suite/demo` tells anyone with a role whether demo data is there; `POST` (with an
   optional `?tz=<IANA zone>`) adds a fresh set and `DELETE` removes it, for administrators only. The demo is a small
@@ -342,7 +471,8 @@ Then set `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `PUBLIC_URL` 
   and removing the demo empties it again. Demo data never sends anything: the app has no email, reminders or
   webhooks, and its only background job, which creates the checklists of schedules, marks the checklists of demo
   schedules as demo data too, so they are removed with it. The suite summary, feed and agenda show demo data like
-  real data.
+  real data. Two of the demo checklists are the tasks that Contract Reminder and Document Expiry Tracker say in their own
+  demo data they have sent here; the answer has their addresses, so that the suite can link them from those apps.
 - **Suite tasks.** Other apps of the suite send tasks here, for example Meeting Minutes the action items of a
   meeting. `GET /api/suite/tasks/targets` offers one target, a new one-off checklist, and `POST /api/suite/tasks`
   creates it: a checklist that comes from no template or schedule, with the task's title as its title and its one
@@ -489,7 +619,9 @@ computed from its due date and the server's current date, not stored.
   parameters only; search wildcards are escaped. CSV exports neutralize spreadsheet formulas.
 - Strict security headers: Content-Security-Policy without inline scripts or styles, `X-Frame-Options: DENY`,
   `nosniff`, `Referrer-Policy: no-referrer`, HSTS when cookies are `Secure`; API responses are `no-store`.
-- The database file is created with `0600` permissions. Your data never leaves your server.
+- The database file is created with `0600` permissions. Your data stays on your server, unless you connect the
+  app to [other applications](#integrations-with-other-jsp-it-applications). In [isolated mode](#isolated-mode) the server
+  opens no connections at all.
 
 See [SECURITY.md](SECURITY.md) for how to report a vulnerability and the deployment recommendations.
 

@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { AppContext } from '../http.ts';
 import { HttpError, parse, parseCookies, requireUser, sessionCookie } from '../http.ts';
@@ -21,8 +22,37 @@ function flagCookie(name: string, value: string, config: Config, maxAgeSeconds: 
   return attrs.join('; ');
 }
 
-export function userCount(ctx: AppContext): number {
+export function userCount(ctx: Pick<AppContext, 'db'>): number {
   return (ctx.db.prepare('SELECT COUNT(*) AS n FROM users').get() as { n: number }).n;
+}
+
+/**
+ * Active administrators besides `except`. In isolated mode only those with a password count, as nobody else can sign in.
+ * Example people never do.
+ */
+export function adminCount(ctx: Pick<AppContext, 'db' | 'config'>, except = 0): number {
+  const withPassword = ctx.config.isolated ? "AND demo = 0 AND password_hash LIKE 'scrypt$%'" : '';
+  const row = ctx.db.prepare(`SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND disabled = 0 AND id <> ? ${withPassword}`).get(except);
+  return (row as { n: number }).n;
+}
+
+export type SetupState = 'done' | 'first' | 'code';
+
+/**
+ * `first`: there are no accounts, and the first visitor becomes the administrator. `code`: the app is in isolated mode
+ * and no administrator has a password, because everyone has used single sign-on. There is data then, so the setup also
+ * asks for the code from the server's log.
+ */
+export function setupState(ctx: Pick<AppContext, 'db' | 'config'>): SetupState {
+  // The first administrator of a single sign-on only installation is the first person with the admin role.
+  if (!ctx.config.localLogin) return 'done';
+  if (userCount(ctx) === 0) return 'first';
+  return ctx.config.isolated && adminCount(ctx) === 0 ? 'code' : 'done';
+}
+
+function sameCode(a: string, b: string): boolean {
+  const digest = (s: string) => createHash('sha256').update(s).digest();
+  return timingSafeEqual(digest(a), digest(b));
 }
 
 export async function createUser(
@@ -61,9 +91,10 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
     const ssoAuto = ssoOnly && !req.user && !signedOut && !cookies[SSO_AUTO_COOKIE];
     if (ssoAuto) reply.header('Set-Cookie', flagCookie(SSO_AUTO_COOKIE, '1', ctx.config, 60));
     else if (req.user && cookies[SIGNED_OUT_COOKIE]) reply.header('Set-Cookie', flagCookie(SIGNED_OUT_COOKIE, '', ctx.config, 0));
+    const setup = req.user ? 'done' : setupState(ctx);
     return {
-      // The first administrator of a single sign-on only installation is the first person with the admin role.
-      setupRequired: localLogin && userCount(ctx) === 0,
+      setupRequired: setup !== 'done',
+      ...(setup === 'code' ? { setupCode: true } : {}),
       user: req.user,
       organizationName: req.user ? getSettings(ctx).organizationName : undefined,
       localLogin,
@@ -72,25 +103,51 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: AppContext):
       // Whether the pages show the suite bar (bell and messages): SUITE_URL with single sign-on.
       suiteBar: ctx.suiteBar !== null,
       canChangePassword: req.user ? canChangePassword(req.user.id) : undefined,
+      // Administrators see on every page that the app is in isolated mode.
+      ...(ctx.config.isolated && req.user?.role === 'admin' ? { isolated: true } : {}),
       // Only with single sign-on only: otherwise the sign-in page is as it was.
       ...(ssoOnly ? { ssoAuto, signedOut } : {}),
     };
   });
 
-  /** First-run setup: creates the first administrator. Only allowed while no users exist. */
+  /**
+   * First-run setup: creates the first administrator. Only allowed while no users exist, or with the code from the
+   * server's log when isolated mode has left no administrator who can sign in (see setupState).
+   */
   app.post('/api/auth/setup', async (req, reply) => {
     requireLocalLogin();
     const body = parse(setupBody, req.body);
+    const limiterKey = `setup:${req.ip}`;
+    if (ctx.loginLimiter.isBlocked(limiterKey)) throw new HttpError(429, 'Too many failed attempts. Try again later.', 'rate_limited');
+    const allowed = (): SetupState => {
+      const setup = setupState(ctx);
+      if (setup === 'done') throw new HttpError(409, 'Setup has already been completed', 'setup_done');
+      if (setup === 'code' && !sameCode(body.code, ctx.setupCode)) {
+        ctx.loginLimiter.fail(limiterKey);
+        throw new HttpError(400, 'The code is not correct', 'wrong_setup_code');
+      }
+      return setup;
+    };
+    allowed();
     const hash = await hashPassword(body.password);
     const ts = ctx.now().toISOString();
     const userId = transaction(ctx.db, () => {
-      if (userCount(ctx) > 0) throw new HttpError(409, 'Setup has already been completed', 'setup_done');
+      // Checked again: another setup may have finished while the password was hashed.
+      const setup = allowed();
+      const existing = ctx.db.prepare('SELECT id, demo FROM users WHERE email = ?').get(body.email) as { id: number; demo: number } | undefined;
+      if (existing) {
+        if (existing.demo) throw new HttpError(409, 'A user with this email already exists', 'email_taken');
+        // The person's account from single sign-on gets the password. Its link to the provider stays for later.
+        ctx.db.prepare("UPDATE users SET password_hash = ?, role = 'admin', disabled = 0, updated_at = ? WHERE id = ?").run(hash, ts, existing.id);
+        deleteUserSessions(ctx.db, existing.id);
+        return existing.id;
+      }
       const res = ctx.db
         .prepare(
           "INSERT INTO users (email, name, password_hash, role, locale, created_at, updated_at) VALUES (?, ?, ?, 'admin', ?, ?, ?)",
         )
         .run(body.email, body.name, hash, body.locale, ts, ts);
-      setSetting(ctx, 'organizationName', body.organizationName);
+      if (setup === 'first') setSetting(ctx, 'organizationName', body.organizationName);
       return Number(res.lastInsertRowid);
     });
     const token = createSession(ctx.db, userId, policy, ctx.now());

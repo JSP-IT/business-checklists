@@ -12,6 +12,7 @@ import type { SuiteCalls } from './services/suite-calls.ts';
 declare module 'fastify' {
   interface FastifyInstance {
     ctx: AppContext;
+    setupCode: string;
   }
   interface FastifyRequest {
     user: SessionUser | null;
@@ -34,6 +35,8 @@ export interface AppContext {
   /** Single sign-on client, or null when OIDC_ISSUER is not set. */
   oidc: OidcClient | null;
   pendingLogins: PendingLogins;
+  /** The code from the server's log for the setup page of isolated mode (see setupState). New at every start. */
+  setupCode: string;
   /** Calls to the JSP-IT Business Suite dashboard with the person's token; null without SUITE_URL and single sign-on. */
   suiteCalls: SuiteCalls | null;
   /** The suite bar (bell and messages); null without SUITE_URL and single sign-on. */

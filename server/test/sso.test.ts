@@ -606,6 +606,7 @@ describe('suite feed', () => {
         detail: 'Your checklist, 1 of 2 items done',
         tone: 'warning',
         url: `${PUBLIC_URL}/checklists/${mine}`,
+        mine: true,
       },
       {
         id: `checklist:${shared}:due`,
@@ -616,6 +617,7 @@ describe('suite feed', () => {
         detail: 'Shared with the team, 0 of 2 items done',
         tone: 'warning',
         url: `${PUBLIC_URL}/checklists/${shared}`,
+        mine: false,
       },
       {
         id: `checklist:${doneShared}:completed`,
@@ -626,6 +628,7 @@ describe('suite feed', () => {
         detail: 'Completed by employee user',
         tone: 'good',
         url: `${PUBLIC_URL}/checklists/${doneShared}`,
+        mine: true,
       },
     ]);
     expect(body.items.some((i) => i.id.startsWith(`checklist:${others}:`) || i.id.startsWith(`checklist:${doneByOther}:`))).toBe(false);
@@ -646,12 +649,19 @@ describe('suite feed', () => {
       ['activity', '2026-06-09T11:00:00-04:00'],
     ]);
 
-    // A manager sees every completion but only their own and shared checklists on the agenda.
+    // A manager sees everyone's checklists, as in the app: their own and shared ones first.
     const managerToken = await provider.sign(person('sub-m', 'manager@example.com', CLIENT_ID, 'manager'));
     const manager = (await feed(t, managerToken, '', 'en')).json() as Feed;
     expect(manager.date).toBe(TODAY);
-    expect(manager.items.map((i) => i.id)).toEqual([`checklist:${shared}:due`, `checklist:${doneShared}:completed`, `checklist:${doneByOther}:completed`]);
-    expect(manager.items[2]).toMatchObject({ time: '2026-06-10T08:15:00+03:00', detail: 'Completed by employee user' });
+    expect(manager.items.map((i) => i.id)).toEqual([
+      `checklist:${shared}:due`,
+      `checklist:${mine}:due`,
+      `checklist:${others}:due`,
+      `checklist:${doneShared}:completed`,
+      `checklist:${doneByOther}:completed`,
+    ]);
+    expect(manager.items[1]).toMatchObject({ detail: 'Responsible: Test sub-e, 1 of 2 items done', mine: false });
+    expect(manager.items[4]).toMatchObject({ time: '2026-06-10T08:15:00+03:00', detail: 'Completed by employee user' });
 
     // Other days: yesterday's completion, nothing due tomorrow that is not the person's; no activity in the future.
     const yesterday = (await feed(t, employeeToken, '?date=2026-06-09&tz=Europe/Helsinki', 'en')).json() as Feed;
@@ -824,16 +834,18 @@ describe('suite agenda', () => {
       ['2026-06-14T00:00:00-04:00', 'Tarkistuslista erääntyy: Fridge log', 'Oma tarkistuslista, toistuva, 2 kohtaa'],
     ]);
 
-    // Each day's items are the feed's agenda items of that day, with the same ids.
+    // Each day's items are the feed's agenda items of that day, with the same ids, and with scope=all word for word.
+    const all = await agenda(employeeToken, '?from=2026-06-08&to=2026-06-21&tz=Europe/Helsinki&scope=all');
+    expect(all.items.map((i) => i.id)).toEqual(res.items.map((i) => i.id));
     for (let d = '2026-06-08'; d <= '2026-06-21'; d = new Date(Date.parse(`${d}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10)) {
       const feed = (await get(t, `/api/suite/feed?date=${d}&tz=Europe/Helsinki`, employeeToken, 'en')).json() as { items: Item[] };
       const fromFeed = feed.items.filter((i) => i.kind === 'agenda');
-      const fromAgenda = res.items.filter((i) => i.time.startsWith(d));
+      const fromAgenda = all.items.filter((i) => i.time.startsWith(d));
       expect(fromFeed.map((i) => i.id).sort(), d).toEqual(fromAgenda.map((i) => i.id).sort());
       for (const item of fromFeed) expect(item, d).toEqual(fromAgenda.find((i) => i.id === item.id));
     }
 
-    // A manager sees their own and shared checklists, like in the feed.
+    // Without scope a manager's calendar has only their own and shared checklists.
     const manager = await agenda(await provider.sign(person('sub-m', 'manager@example.com', CLIENT_ID, 'manager')), '?from=2026-06-08&to=2026-06-21');
     expect(manager.items.map((i) => i.id)).toEqual([`checklist:${shared}:due`, `schedule:${weekly.id}:2026-06-12`, `schedule:${weekly.id}:2026-06-19`]);
 
@@ -1044,6 +1056,42 @@ describe('suite demo data', () => {
     expect((await admin.put('/api/settings', { organizationName: 'Oikea Oy' })).statusCode).toBe(200);
     await call(t, 'DELETE', token);
     expect(org()).toBe('Oikea Oy');
+  });
+
+  it.each([
+    ['en', '2026-06-10', '2026-06-20', 'Decide on giving notice: Office lease', 'Notice deadline: 20 Jun 2026.', 'Renew Lifting platform inspection', 'Expired on 7 Jun 2026.'],
+    ['fi', '2026-06-10', '2026-06-20', 'Päätä irtisanomisesta: Toimitilan vuokrasopimus', 'Irtisanomisen määräaika: 20.6.2026.', 'Uusittava: Henkilönostimen tarkastus', 'Vanhentui 7.6.2026.'],
+    // Three months from 30 November is the last day of February.
+    ['en', '2026-11-30', '2026-12-10', 'Decide on giving notice: Office lease', 'Notice deadline: 10 Dec 2026.', 'Renew Lifting platform inspection', 'Expired on 27 Nov 2026.'],
+  ])('has the tasks that other apps say they have sent, and gives the suite their addresses (%s, %s)', async (lang, today, due, lease, leaseDetail, lift, liftDetail) => {
+    const t = await makeApp(new Date(`${today}T09:00:00`), ssoConfig(true));
+    const token = await adminToken();
+    expect((await call(t, 'GET', token)).json().demo).not.toHaveProperty('records');
+    const demo = (await call(t, 'POST', token, '?tz=Europe/Helsinki', lang)).json().demo as { items: number; records: Record<string, string> };
+    expect(Object.keys(demo.records).sort()).toEqual(['task-contract-deadline', 'task-document-renewal']);
+    expect((await call(t, 'GET', token)).json().demo).toEqual(demo);
+    const { client: admin } = await signIn(t, person('sub-admin', ADMIN.email, CLIENT_ID, 'admin'));
+    const task = async (key: string) => {
+      const url = demo.records[key]!;
+      expect(url.startsWith(`${PUBLIC_URL}/checklists/`)).toBe(true);
+      return (await admin.get(`/api${url.slice(PUBLIC_URL.length)}`)).json() as { description: string; createdAt: string };
+    };
+    const contract = await task('task-contract-deadline');
+    expect(contract).toMatchObject({ title: lease, dueDate: due, status: 'open', items: [{ title: lease }], source: { app: 'contract-reminder', title: lease.split(': ')[1], url: null } });
+    expect(contract.description).toContain(leaseDetail);
+    const document = await task('task-document-renewal');
+    const yesterday = new Date(Date.parse(`${today}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+    expect(document).toMatchObject({ title: lift, dueDate: yesterday, status: 'open', source: { app: 'document-expiry-tracker', url: null } });
+    expect(document.description).toContain(liftDetail);
+    expect(document.createdAt.slice(0, 10)).toBe(yesterday);
+
+    // One that is deleted is left out, and so are both when the example data is gone. Real tasks never count.
+    expect((await admin.delete(`/api${demo.records['task-document-renewal']!.slice(PUBLIC_URL.length)}`)).statusCode).toBeLessThan(300);
+    expect((await call(t, 'GET', token)).json().demo.records).toEqual({ 'task-contract-deadline': demo.records['task-contract-deadline'] });
+    const body = { target: 'new', title: 'Real task', source: { app: 'document-expiry-tracker', title: 'Real', url: '' } };
+    expect((await t.app.inject({ method: 'POST', url: '/api/suite/tasks', headers: { authorization: `Bearer ${token}` }, payload: body })).statusCode).toBe(201);
+    expect((await call(t, 'GET', token)).json().demo.records).toEqual({ 'task-contract-deadline': demo.records['task-contract-deadline'] });
+    expect((await call(t, 'DELETE', token)).json().demo).toEqual({ present: false, items: 0 });
   });
 
   it('keeps what the background job creates from demo schedules as demo data, and real data apart', async () => {

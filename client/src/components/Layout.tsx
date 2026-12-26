@@ -20,6 +20,30 @@ export function LanguageSwitch() {
   );
 }
 
+function IsolatedBadge() {
+  const { t } = useI18n();
+  return (
+    <span className="badge badge--isolated" title={t('settings.isolated')}>
+      {t('app.isolated')}
+    </span>
+  );
+}
+
+/**
+ * The link back to the suite: first in the sidebar, and on small screens in the top bar, never only behind the menu. The
+ * styles choose between the two texts by the width; the accessible name is always the whole one.
+ */
+function SuiteLink({ url }: { url: string }) {
+  const { t } = useI18n();
+  return (
+    <a className="suite-link" href={`${url}/`} aria-label={t('nav.suite')}>
+      <ArrowLeft size={16} aria-hidden="true" />
+      <span className="suite-link__full">{t('nav.suite')}</span>
+      <span className="suite-link__short">{t('nav.suiteShort')}</span>
+    </a>
+  );
+}
+
 export function Layout({ children }: { children: ReactNode }) {
   const { t, locale } = useI18n();
   const { user, isAdmin, signOut, status } = useAuth();
@@ -70,18 +94,18 @@ export function Layout({ children }: { children: ReactNode }) {
         >
           {open ? <X size={22} /> : <Menu size={22} />}
         </button>
+        {status?.suiteUrl && <SuiteLink url={status.suiteUrl} />}
         <span className="topbar__brand">
           <Logo size={26} /> {t('app.name')}
         </span>
+        {status?.isolated && <IsolatedBadge />}
         {suite.bar && <SuiteBell bar={suite.bar} className="topbar__bell" />}
       </header>
       <aside id="sidebar" className="sidebar">
         {status?.suiteUrl && (
           <div className="sidebar__suite-row">
-            <a className="sidebar__suite" href={status.suiteUrl} aria-label={t('nav.suiteLabel')}>
-              <ArrowLeft size={16} aria-hidden="true" /> {t('nav.suite')}
-            </a>
-            {suite.bar && <SuiteBell bar={suite.bar} className="sidebar__bell" />}
+            <SuiteLink url={status.suiteUrl} />
+            {suite.bar && <SuiteBell bar={suite.bar} />}
           </div>
         )}
         <div className="sidebar__brand">
@@ -89,6 +113,7 @@ export function Layout({ children }: { children: ReactNode }) {
           <div>
             <div className="sidebar__name">{t('app.name')}</div>
             {status?.organizationName && <div className="sidebar__org">{status.organizationName}</div>}
+            {status?.isolated && <IsolatedBadge />}
           </div>
         </div>
         <nav aria-label={t('nav.main')}>

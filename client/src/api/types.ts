@@ -18,6 +18,10 @@ export interface User {
 
 export interface AuthStatus {
   setupRequired: boolean;
+  /** The setup page also asks for the code from the server's log: there are accounts, but no administrator has a password. */
+  setupCode?: boolean;
+  /** Isolated mode: no outbound connections. Told to administrators only. */
+  isolated?: boolean;
   user: User | null;
   organizationName?: string;
   /** Password sign-in is available; false with single sign-on only. Missing means true. */

@@ -36,6 +36,10 @@ export interface FakeProvider {
   expectRefresh(refreshToken: string, tokens: IssuedTokens): void;
   /** Delay of refresh answers in milliseconds. */
   refreshDelayMs: number;
+  /** How many times the key set was asked for. */
+  readonly keyRequests: number;
+  /** Whether the key set answers with an error. */
+  keysDown: boolean;
   /** Requests that reached the token endpoint. */
   tokenRequests: URLSearchParams[];
   close(): Promise<void>;
@@ -60,7 +64,7 @@ export async function startProvider(clientSecret = 'test-secret'): Promise<FakeP
   const jwk = { ...(await exportJWK(publicKey)), kid: 'test-key', alg: 'RS256', use: 'sig' };
   const codes = new Map<string, { idToken: string; challenge: string; tokens: IssuedTokens }>();
   const refreshes = new Map<string, IssuedTokens>();
-  const state = { refreshDelayMs: 0 };
+  const state = { refreshDelayMs: 0, keyRequests: 0, keysDown: false };
   const tokenRequests: URLSearchParams[] = [];
   let issuer = '';
 
@@ -83,7 +87,10 @@ export async function startProvider(clientSecret = 'test-secret'): Promise<FakeP
         code_challenge_methods_supported: ['S256'],
       });
     }
-    if (req.method === 'GET' && path === '/jwks') return json(200, { keys: [jwk] });
+    if (req.method === 'GET' && path === '/jwks') {
+      state.keyRequests++;
+      return state.keysDown ? json(500, { error: 'down' }) : json(200, { keys: [jwk] });
+    }
     if (req.method === 'POST' && path === '/token') {
       let body = '';
       req.on('data', (chunk: Buffer) => (body += chunk.toString()));
@@ -136,6 +143,15 @@ export async function startProvider(clientSecret = 'test-secret'): Promise<FakeP
     },
     set refreshDelayMs(ms: number) {
       state.refreshDelayMs = ms;
+    },
+    get keyRequests() {
+      return state.keyRequests;
+    },
+    get keysDown() {
+      return state.keysDown;
+    },
+    set keysDown(down: boolean) {
+      state.keysDown = down;
     },
     tokenRequests,
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),

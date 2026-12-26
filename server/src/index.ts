@@ -2,6 +2,7 @@ import { buildApp } from './app.ts';
 import { loadConfig } from './config.ts';
 import { openDatabase } from './db/database.ts';
 import { hashPassword } from './auth/password.ts';
+import { setupState } from './routes/auth.ts';
 
 const config = loadConfig();
 const db = openDatabase(config.databasePath);
@@ -18,6 +19,10 @@ if (config.bootstrapAdmin && config.localLogin) {
 }
 
 const app = await buildApp({ config, db, logger: { level: config.logLevel } });
+if (config.isolated) app.log.info({ ignored: config.ignoredSettings }, 'isolated mode: no outbound connections');
+if (setupState({ db, config }) === 'code') {
+  app.log.warn({ code: app.setupCode }, 'no administrator has a password: the setup page makes one with this code, which changes at every start');
+}
 if (config.oidc) {
   app.log.info(
     { issuer: config.oidc.issuer, clientId: config.oidc.clientId, passwordSignIn: config.localLogin },
