@@ -29,6 +29,8 @@ All notable changes to this project are documented in this file. The format is b
 - Today on the JSP-IT Business Suite dashboard gets the same overdue checklists and checklists due today that this app
   counts. Managers and administrators did not see there the checklists assigned to other people. Employees still see only
   their own and the shared ones, and calendar subscriptions do not change.
+- On small screens the ends of the rows on the *Users* and *History* pages, such as the buttons, could be outside the screen,
+  and the page of a template scrolled sideways. Everything now fits, or the table scrolls by itself.
 
 ## [0.8.3] - 2026-12-26
 

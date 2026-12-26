@@ -86,7 +86,9 @@ export function UsersPage() {
                 <td data-label={t('users.name')}>
                   <strong>{u.name}</strong> {u.id === me?.id && <span className="muted">({t('users.you')})</span>}
                 </td>
-                <td data-label={t('users.email')}>{u.email}</td>
+                <td data-label={t('users.email')} className="table__email">
+                  {u.email}
+                </td>
                 <td data-label={t('users.role')}>
                   <select
                     aria-label={`${t('users.role')}: ${u.name}`}
