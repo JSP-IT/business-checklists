@@ -5,10 +5,11 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { AppContext } from '../http.ts';
 import { HttpError, parse, parseCookies, sessionCookie } from '../http.ts';
 import { linkIdentity, ROLES_BY_PRIVILEGE } from '../auth/link.ts';
-import { OidcUnavailableError, roleFromToken, safeNext, type EndedSession, type Identity } from '../auth/oidc.ts';
+import { OidcUnavailableError, roleFromToken, safeLang, safeNext, type EndedSession, type Identity } from '../auth/oidc.ts';
 import { createSession, deleteProviderSessions, SESSION_COOKIE, type SessionUser } from '../auth/sessions.ts';
 import { pickLang, SSO_ERROR_CSS, ssoErrorPage, type SsoError } from '../auth/sso-messages.ts';
 import type { Lang } from '../export/labels.ts';
+import { saveLocale } from './auth.ts';
 import { LOGOUT_LIMIT, SIGN_IN_LIMIT, SUITE_LIMIT } from '../route-limits.ts';
 import { serverTimeZone } from '../services/dates.ts';
 import { addDemo, demoRecords, demoStatus, removeDemo } from '../services/suite-demo.ts';
@@ -55,13 +56,13 @@ export async function registerSsoRoutes(app: FastifyInstance, ctx: AppContext): 
     return ctx.oidc;
   };
 
-  const errorPage = (req: FastifyRequest, reply: FastifyReply, status: number, error: SsoError, cookies: string[] = []) => {
+  const errorPage = (req: FastifyRequest, reply: FastifyReply, status: number, error: SsoError, cookies: string[] = [], lang: Lang | null = null) => {
     if (cookies.length) reply.header('Set-Cookie', cookies);
     return reply
       .status(status)
       .header('Cache-Control', 'no-store')
       .type('text/html; charset=utf-8')
-      .send(ssoErrorPage(error, pickLang(req.headers['accept-language']), APP_NAME));
+      .send(ssoErrorPage(error, lang ?? pickLang(req.headers['accept-language']), APP_NAME));
   };
 
   // Rate limits of the routes that check a sign-in or an access token (see route-limits.ts).
@@ -70,17 +71,21 @@ export async function registerSsoRoutes(app: FastifyInstance, ctx: AppContext): 
 
   app.get('/auth/oidc/error.css', async (_req, reply) => reply.type('text/css; charset=utf-8').send(SSO_ERROR_CSS));
 
-  /** Starts single sign-on: the authorization code flow with PKCE, state and nonce. */
+  /**
+   * Starts single sign-on: the authorization code flow with PKCE, state and nonce. `next` is the page to open after it,
+   * and `lang` (`fi` or `en`, else ignored) the language chosen in JSP-IT Business Suite.
+   */
   app.get('/auth/oidc/login', signIn, async (req, reply) => {
     const oidc = requireOidc();
-    const pending = ctx.pendingLogins.begin(safeNext((req.query as { next?: unknown }).next));
-    if (!pending) return errorPage(req, reply, 503, 'unavailable');
+    const query = req.query as { next?: unknown; lang?: unknown };
+    const pending = ctx.pendingLogins.begin(safeNext(query.next), safeLang(query.lang));
+    if (!pending) return errorPage(req, reply, 503, 'unavailable', [], safeLang(query.lang));
     let target: string;
     try {
       target = await oidc.authorizationUrl(pending);
     } catch (err) {
       req.log.warn({ err }, 'single sign-on provider not reachable');
-      return errorPage(req, reply, 503, 'unavailable');
+      return errorPage(req, reply, 503, 'unavailable', [], safeLang(query.lang));
     }
     return reply
       .header('Set-Cookie', oidcCookie(pending.state, secure, 600))
@@ -101,23 +106,25 @@ export async function registerSsoRoutes(app: FastifyInstance, ctx: AppContext): 
     if (!pending) return errorPage(req, reply, 400, 'failed', cookies);
     if (params.has('error')) {
       req.log.info({ error: params.get('error') }, 'single sign-on refused by the provider');
-      return errorPage(req, reply, 400, 'failed', cookies);
+      return errorPage(req, reply, 400, 'failed', cookies, pending.lang);
     }
     let result: Awaited<ReturnType<typeof oidc.finish>>;
     try {
       result = await oidc.finish(query, pending, ctx.now().getTime());
     } catch (err) {
-      if (err instanceof OidcUnavailableError) return errorPage(req, reply, 503, 'unavailable', cookies);
+      if (err instanceof OidcUnavailableError) return errorPage(req, reply, 503, 'unavailable', cookies, pending.lang);
       req.log.warn({ err }, 'single sign-on failed');
-      return errorPage(req, reply, 400, 'failed', cookies);
+      return errorPage(req, reply, 400, 'failed', cookies, pending.lang);
     }
-    const lang = pickLang(req.headers['accept-language']);
+    const lang = pending.lang ?? pickLang(req.headers['accept-language']);
     const role = roleFromToken(result.identity.roles, ROLES_BY_PRIVILEGE);
     const link = linkIdentity(ctx.db, result.identity, role, lang, ctx.now());
     if (!link.ok) {
       req.log.info({ reason: link.reason }, 'single sign-on refused');
-      return errorPage(req, reply, 403, link.reason, cookies);
+      return errorPage(req, reply, 403, link.reason, cookies, pending.lang);
     }
+    // Chosen in the suite: saved like with the app's own switch, so that the first page is already in it.
+    if (pending.lang) saveLocale(ctx, link.userId, pending.lang);
     // The person's own tokens are kept (encrypted, server-side) only when the app calls the JSP-IT Business Suite
     // dashboard (the suite bar).
     const keep = ctx.suiteCalls !== null && result.tokens.accessToken !== '';

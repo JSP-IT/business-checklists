@@ -29,17 +29,13 @@ function IsolatedBadge() {
   );
 }
 
-/**
- * The link back to the suite: first in the sidebar, and on small screens in the top bar, never only behind the menu. The
- * styles choose between the two texts by the width; the accessible name is always the whole one.
- */
+/** The link back to JSP-IT Business Suite: first in the sidebar, and on small screens in the top bar, never only behind the menu. */
 function SuiteLink({ url }: { url: string }) {
   const { t } = useI18n();
   return (
-    <a className="suite-link" href={`${url}/`} aria-label={t('nav.suite')}>
+    <a className="suite-link" href={`${url}/`}>
       <ArrowLeft size={16} aria-hidden="true" />
-      <span className="suite-link__full">{t('nav.suite')}</span>
-      <span className="suite-link__short">{t('nav.suiteShort')}</span>
+      {t('nav.suite')}
     </a>
   );
 }
@@ -78,11 +74,16 @@ export function Layout({ children }: { children: ReactNode }) {
   ];
 
   return (
-    <div className={`shell ${open ? 'shell--menu-open' : ''}`}>
+    <div className={`shell ${open ? 'shell--menu-open' : ''} ${status?.suiteUrl ? 'shell--suite' : ''}`}>
       <a className="skip-link" href="#main">
         {t('app.skip')}
       </a>
       <header className="topbar">
+        {status?.suiteUrl && (
+          <div className="topbar__suite">
+            <SuiteLink url={status.suiteUrl} />
+          </div>
+        )}
         <button
           ref={menuButton}
           type="button"
@@ -94,7 +95,6 @@ export function Layout({ children }: { children: ReactNode }) {
         >
           {open ? <X size={22} /> : <Menu size={22} />}
         </button>
-        {status?.suiteUrl && <SuiteLink url={status.suiteUrl} />}
         <span className="topbar__brand">
           <Logo size={26} /> {t('app.name')}
         </span>

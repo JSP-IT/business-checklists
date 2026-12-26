@@ -211,7 +211,8 @@ export function ChecklistPage() {
   const [cancelling, setCancelling] = useState(false);
   const [cancelNote, setCancelNote] = useState('');
   const [comment, setComment] = useState('');
-  const [exportLang, setExportLang] = useState<Locale>(locale);
+  const [chosenExportLang, setExportLang] = useState<Locale | null>(null);
+  const exportLang = chosenExportLang ?? locale;
   const [flash, setFlash] = useFlash();
 
   if (loading && !c) return <Loading />;

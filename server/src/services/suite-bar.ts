@@ -1,6 +1,7 @@
 // The suite bar of JSP-IT Business Suite: the person's number of unread notifications and the administrators' messages,
 // from the dashboard's GET /api/suite-bar, asked by this server with the person's own access token (integration
 // contract version 1, "Suite bar"). The web client asks this app's own routes; the token never reaches the browser.
+import { safeLang } from '../auth/oidc.ts';
 import type { Lang } from '../export/labels.ts';
 import { isHttpUrl, type SuiteCalls } from './suite-calls.ts';
 
@@ -27,6 +28,8 @@ export interface Bar {
   complete: boolean;
   panelUrl: string;
   messages: BarMessage[];
+  /** The language the person has chosen in the suite; left out when there is none. */
+  language?: Lang;
 }
 
 interface Logger {
@@ -62,6 +65,7 @@ export function parseBar(body: unknown, suiteUrl: string, lang: Lang): Bar | nul
     isHttpUrl(panel, 2000) && (panel === suiteUrl || panel.startsWith(`${suiteUrl}/`) || panel.startsWith(`${suiteUrl}?`) || panel.startsWith(`${suiteUrl}#`))
       ? panel
       : `${suiteUrl}/notifications`;
+  const language = safeLang(body.language);
   const messages: BarMessage[] = [];
   const seen = new Set<number>();
   for (const m of Array.isArray(body.messages) ? body.messages.slice(0, 50) : []) {
@@ -80,6 +84,7 @@ export function parseBar(body: unknown, suiteUrl: string, lang: Lang): Bar | nul
     complete: body.complete !== false,
     panelUrl,
     messages,
+    ...(language ? { language } : {}),
   };
 }
 
@@ -94,6 +99,10 @@ export class SuiteBar {
   private readonly cache = new Map<string, { at: number; bar: Bar | null }>();
   /** Calls in progress per session and language, so that parallel requests share one call. */
   private readonly pending = new Map<string, Promise<Bar | null>>();
+  /** Languages on their way to the dashboard, per session. */
+  private readonly telling = new Map<string, Promise<void>>();
+  /** Languages that the dashboard did not take, per session: its own, older one must not turn the app back. */
+  private readonly untold = new Map<string, Lang>();
 
   constructor(deps: { calls: SuiteCalls; url: string; suiteUrl: string; now: () => Date }) {
     this.calls = deps.calls;
@@ -107,19 +116,24 @@ export class SuiteBar {
    * before the app kept tokens, or a failed refresh), or the dashboard refused, did not answer in 3 seconds or answered
    * something that is not a bar. An answer, also a failed one, is kept for a minute.
    */
-  get(sessionToken: string, lang: Lang, log?: Logger): Promise<Bar | null> {
+  async get(sessionToken: string, lang: Lang, log?: Logger): Promise<Bar | null> {
+    // The dashboard hears of a new language first, so that its answer has it.
+    await this.telling.get(sessionToken);
     const key = `${lang}:${sessionToken}`;
     const at = this.now().getTime();
     const kept = this.cache.get(key);
-    if (kept && at - kept.at >= 0 && at - kept.at < BAR_CACHE_MS) return Promise.resolve(kept.bar);
+    if (kept && at - kept.at >= 0 && at - kept.at < BAR_CACHE_MS) return kept.bar;
     const running = this.pending.get(key);
     if (running) return running;
-    const call = this.fetchBar(sessionToken, lang, log)
+    const call: Promise<Bar | null> = this.fetchBar(sessionToken, lang, log)
       .then((bar) => {
-        if (bar !== undefined) this.remember(key, bar);
+        // Not kept when the session's answers were forgotten during the call.
+        if (bar !== undefined && this.pending.get(key) === call) this.remember(key, bar);
         return bar ?? null;
       })
-      .finally(() => this.pending.delete(key));
+      .finally(() => {
+        if (this.pending.get(key) === call) this.pending.delete(key);
+      });
     this.pending.set(key, call);
     return call;
   }
@@ -132,6 +146,11 @@ export class SuiteBar {
     if (res.state !== 'ok') return null;
     const bar = parseBar(res.body, this.suiteUrl, lang);
     if (!bar) log?.warn({ url: this.url }, 'JSP-IT Business Suite dashboard sent a suite bar of the wrong shape');
+    const untold = this.untold.get(sessionToken);
+    if (bar && untold) {
+      if (bar.language === untold) this.untold.delete(sessionToken);
+      else delete bar.language;
+    }
     return bar;
   }
 
@@ -144,9 +163,39 @@ export class SuiteBar {
     this.cache.set(key, { at, bar });
   }
 
-  /** Forgets the kept answers of the session (after a dismissal, and at sign-out). */
+  /** Forgets the kept answers of the session, also those on their way (after a dismissal or a new language, and at sign-out). */
   forget(sessionToken: string): void {
-    for (const lang of ['en', 'fi'] as const) this.cache.delete(`${lang}:${sessionToken}`);
+    for (const lang of ['en', 'fi'] as const) {
+      this.cache.delete(`${lang}:${sessionToken}`);
+      this.pending.delete(`${lang}:${sessionToken}`);
+    }
+  }
+
+  /**
+   * Tells the dashboard the language that the person chose with the app's own switch, for every app of the suite. Never
+   * fails: whatever the dashboard answers, the app keeps the language.
+   */
+  async tellLanguage(sessionToken: string, language: Lang, log?: Logger): Promise<void> {
+    this.forget(sessionToken);
+    // One at a time, so that the dashboard gets the last choice last.
+    const before = this.telling.get(sessionToken) ?? Promise.resolve();
+    const told = before.then(() => this.sendLanguage(sessionToken, language, log)).catch(() => undefined);
+    this.telling.set(sessionToken, told);
+    await told;
+    if (this.telling.get(sessionToken) === told) this.telling.delete(sessionToken);
+  }
+
+  private async sendLanguage(sessionToken: string, language: Lang, log?: Logger): Promise<void> {
+    if (this.untold.size >= MAX_CACHED) this.untold.clear();
+    this.untold.set(sessionToken, language);
+    const accessToken = await this.calls.accessToken(sessionToken, log);
+    if (!accessToken) return;
+    const res = await this.calls.call(
+      `${this.url}/api/suite-bar/language`,
+      { method: 'PUT', accessToken, lang: language, timeoutMs: BAR_TIMEOUT_MS, body: { language } },
+      log,
+    );
+    if (res.state === 'ok') this.untold.delete(sessionToken);
   }
 
   /**

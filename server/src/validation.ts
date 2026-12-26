@@ -100,6 +100,8 @@ export const loginBody = z.object({
 export const profileBody = z.object({
   name: requiredText(120).optional(),
   locale: locale.optional(),
+  /** The locale comes from the suite bar, so the dashboard already has it. */
+  fromSuite: z.boolean().optional(),
 });
 
 export const changePasswordBody = z.object({

@@ -100,12 +100,18 @@ export class SuiteCalls {
    * Calls the dashboard with the person's access token. Never throws; a timeout of 5 seconds unless `timeoutMs` says
    * otherwise, no redirects followed.
    */
-  async call(url: string, opts: { method: 'GET' | 'POST'; accessToken: string; lang: Lang; timeoutMs?: number }, log?: Logger): Promise<CallResult> {
+  async call(url: string, opts: { method: 'GET' | 'POST' | 'PUT'; accessToken: string; lang: Lang; timeoutMs?: number; body?: unknown }, log?: Logger): Promise<CallResult> {
     let res: Response;
     try {
       res = await this.fetch(url, {
         method: opts.method,
-        headers: { Accept: 'application/json', 'Accept-Language': opts.lang, Authorization: `Bearer ${opts.accessToken}` },
+        headers: {
+          Accept: 'application/json',
+          'Accept-Language': opts.lang,
+          Authorization: `Bearer ${opts.accessToken}`,
+          ...(opts.body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        },
+        ...(opts.body === undefined ? {} : { body: JSON.stringify(opts.body) }),
         redirect: 'error',
         signal: AbortSignal.timeout(opts.timeoutMs ?? CALL_TIMEOUT_MS),
       });

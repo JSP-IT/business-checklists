@@ -95,6 +95,8 @@ export interface PendingLogin {
   nonce: string;
   verifier: string;
   next: string;
+  /** The language that JSP-IT Business Suite's link asked for (`lang`), else null. */
+  lang: 'fi' | 'en' | null;
   created: number;
 }
 
@@ -111,13 +113,13 @@ export class PendingLogins {
   }
 
   /** Records a new pending sign-in, or returns null when too many are waiting. */
-  begin(next: string): PendingLogin | null {
+  begin(next: string, lang: PendingLogin['lang'] = null): PendingLogin | null {
     const now = this.now();
     if (this.items.size >= MAX_PENDING) {
       for (const [k, v] of this.items) if (now - v.created > PENDING_TTL_MS) this.items.delete(k);
       if (this.items.size >= MAX_PENDING) return null;
     }
-    const item = { state: randomToken(), nonce: randomToken(), verifier: oidc.randomPKCECodeVerifier(), next, created: now };
+    const item = { state: randomToken(), nonce: randomToken(), verifier: oidc.randomPKCECodeVerifier(), next, lang, created: now };
     this.items.set(item.state, item);
     return item;
   }
@@ -136,6 +138,11 @@ export function safeNext(next: unknown): string {
   if (typeof next !== 'string' || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) return '/';
   if (/[\u0000-\u001F\u007F]/.test(next) || next.length > 2000) return '/';
   return next;
+}
+
+/** The language of a sign-in address or of the suite bar; null for anything but `fi` and `en`. */
+export function safeLang(lang: unknown): 'fi' | 'en' | null {
+  return lang === 'fi' || lang === 'en' ? lang : null;
 }
 
 const LOGOUT_EVENT = 'http://schemas.openid.net/event/backchannel-logout';
@@ -198,6 +205,7 @@ export class OidcClient {
       nonce: pending.nonce,
       code_challenge: await oidc.calculatePKCECodeChallenge(pending.verifier),
       code_challenge_method: 'S256',
+      ...(pending.lang ? { ui_locales: pending.lang } : {}),
     }).href;
   }
 

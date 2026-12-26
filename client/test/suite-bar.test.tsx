@@ -72,13 +72,12 @@ describe('suite bar', () => {
     const { container } = renderWithProviders(<AppRoutes />);
     await waitFor(() => expect(suiteLinks()).toHaveLength(2));
     const inTopbar = container.querySelector('.topbar .suite-link')!;
-    // Only the menu button is before it.
-    expect(inTopbar.previousElementSibling).toBe(screen.getByRole('button', { name: 'Open menu' }));
-    expect(inTopbar.nextElementSibling).toHaveTextContent('Business Checklists');
+    expect(container.querySelector('.topbar')!.querySelector('a, button')).toBe(inTopbar);
+    expect(container.querySelector('.topbar__brand')).toHaveTextContent('Business Checklists');
     expect(container.querySelector('.sidebar')!.querySelector('a')).toHaveClass('suite-link');
     for (const link of suiteLinks()) {
-      // Both visible texts are part of the accessible name.
-      expect([...link.querySelectorAll('span')].map((s) => s.textContent)).toEqual(['JSP-IT Business Suite', 'Suite']);
+      // Always the whole name.
+      expect(link.textContent!.trim()).toBe('JSP-IT Business Suite');
       expect(link.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
     }
   });
@@ -141,6 +140,60 @@ describe('suite bar', () => {
     const { container } = renderWithProviders(<AppRoutes />, { locale: 'fi' });
     await waitFor(() => expect(screen.getAllByRole('link', { name: 'Ilmoitukset' }).length).toBeGreaterThan(0));
     expect(container.querySelector('.suite-bell__badge')).toBeNull();
+  });
+
+  /** A server that keeps the person's language, and a dashboard with its own. */
+  function languages(saved: 'fi' | 'en', suite: () => unknown) {
+    const state = { saved };
+    const base = routes(() => ({ body: { ...bar, messages: [], language: suite() } }));
+    const calls = mockFetch((url) => {
+      if (url === '/api/auth/status') return { body: { setupRequired: false, user: { ...employee, locale: state.saved }, suiteUrl: SUITE_URL, suiteBar: true } };
+      if (url !== '/api/me') return base(url);
+      state.saved = (JSON.parse(String(calls.at(-1)!.init.body)) as { locale: 'fi' | 'en' }).locale;
+      return { body: { ...employee, locale: state.saved } };
+    });
+    const sent = () => calls.filter((c) => c.url === '/api/me').map((c) => JSON.parse(String(c.init.body)) as unknown);
+    return { state, calls, sent };
+  }
+
+  it('takes the language of the suite into use in place, once, and saves it', async () => {
+    const { state, calls, sent } = languages('en', () => 'fi');
+    renderWithProviders(<AppRoutes />);
+    await screen.findByRole('button', { name: 'Kirjaudu ulos' });
+    await waitFor(() => expect(calls.filter((c) => c.url === '/api/suite-bar')).toHaveLength(2));
+    await act(async () => undefined);
+    expect(state.saved).toBe('fi');
+    expect(sent()).toEqual([{ locale: 'fi', fromSuite: true }]);
+    expect(document.documentElement.lang).toBe('fi');
+    expect(localStorage.getItem('bc.locale')).toBe('fi');
+  });
+
+  it('stays in its own language when the suite has none or an unknown one', async () => {
+    for (const language of [undefined, null, 'sv']) {
+      const { calls, sent } = languages('en', () => language);
+      const view = renderWithProviders(<AppRoutes />);
+      await waitFor(() => expect(bells().length).toBeGreaterThan(0));
+      expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
+      expect(sent()).toEqual([]);
+      expect(calls.filter((c) => c.url === '/api/suite-bar')).toHaveLength(1);
+      view.unmount();
+    }
+  });
+
+  it('the switch changes the page at once, and the bar is asked again only when the choice is saved', async () => {
+    let suite = 'en';
+    const { calls, sent } = languages('en', () => suite);
+    renderWithProviders(<AppRoutes />);
+    await waitFor(() => expect(bells().length).toBeGreaterThan(0));
+    suite = 'fi';
+    await userEvent.click(screen.getAllByRole('button', { name: 'Suomi' })[0]!);
+    await screen.findByRole('button', { name: 'Kirjaudu ulos' });
+    await waitFor(() => expect(calls.filter((c) => c.url === '/api/suite-bar')).toHaveLength(2));
+    await act(async () => undefined);
+    expect(sent()).toEqual([{ locale: 'fi' }]);
+    const order = calls.map((c) => c.url).filter((u) => u === '/api/me' || u === '/api/suite-bar');
+    expect(order).toEqual(['/api/suite-bar', '/api/me', '/api/suite-bar']);
+    expect(screen.getByRole('button', { name: 'Kirjaudu ulos' })).toBeInTheDocument();
   });
 
   it('asks again every five minutes and announces only a growing count', async () => {

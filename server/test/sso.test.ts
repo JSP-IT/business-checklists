@@ -45,8 +45,8 @@ const cookieOf = (setCookie: string | string[] | undefined, name: string) =>
   ([] as string[]).concat(setCookie ?? []).find((c) => c.startsWith(`${name}=`));
 
 /** The browser's side of the authorization code flow, with an ID token made from `claims`. */
-async function signIn(t: TestApp, claims: Claims | ((nonce: string) => Promise<string>), opts: { lang?: string; next?: string } = {}) {
-  const start = await t.app.inject({ method: 'GET', url: `/auth/oidc/login?next=${encodeURIComponent(opts.next ?? '/checklists?status=overdue')}` });
+async function signIn(t: TestApp, claims: Claims | ((nonce: string) => Promise<string>), opts: { lang?: string; next?: string; suiteLang?: string } = {}) {
+  const start = await t.app.inject({ method: 'GET', url: `/auth/oidc/login?next=${encodeURIComponent(opts.next ?? '/checklists?status=overdue')}${opts.suiteLang === undefined ? '' : `&lang=${opts.suiteLang}`}` });
   expect(start.statusCode, start.body).toBe(303);
   const auth = new URL(String(start.headers.location));
   const stateCookie = cookieOf(start.headers['set-cookie'], OIDC_COOKIE)!;
@@ -186,6 +186,20 @@ describe('single sign-on', () => {
     expect(pw.statusCode).toBe(401);
     // Nor change a password they do not have.
     expect((await client.post('/api/me/password', { currentPassword: '', newPassword: 'a new long password' })).statusCode).toBe(404);
+  });
+
+  it('takes the language chosen in the suite before the first page, also over the saved one', async () => {
+    const claims = person('sub-lang', 'lang@example.com', CLIENT_ID, 'employee');
+    const first = async (opts: { lang?: string; suiteLang?: string }) => {
+      const { auth, client } = await signIn(t, claims, opts);
+      return { ui: auth.searchParams.get('ui_locales'), locale: (await client.get('/api/auth/status')).json().user.locale as string };
+    };
+    // A new person, whose browser is in English.
+    expect(await first({ lang: 'en', suiteLang: 'fi' })).toEqual({ ui: 'fi', locale: 'fi' });
+    // The saved language is the other one.
+    expect(await first({ lang: 'fi', suiteLang: 'en' })).toEqual({ ui: 'en', locale: 'en' });
+    // Without it, and with an unknown one, nothing changes.
+    for (const suiteLang of [undefined, '', 'sv', 'FI', 'fi&lang=fi']) expect(await first({ lang: 'fi', suiteLang })).toEqual({ ui: null, locale: 'en' });
   });
 
   it('links an existing user by verified email and updates name and role at every sign-in', async () => {

@@ -380,7 +380,7 @@ All settings are environment variables; see [.env.example](.env.example).
 | `OIDC_CLIENT_SECRET` | – | The client secret (or `OIDC_CLIENT_SECRET_FILE`, a file that holds it). |
 | `OIDC_PROVIDER_NAME` | – | Name on the sign-in button, for example `JSP-IT Business Suite`. |
 | `AUTH_LOCAL_LOGIN` | `true` | `false` turns off password sign-in, the first-run setup page and user and password management when single sign-on is on. |
-| `SUITE_URL` | – | Address of the JSP-IT Business Suite dashboard. The link back to it is first in the sidebar, or in the top bar on small screens. With single sign-on it also turns on the [suite bar](#notifications-and-messages-in-the-suite) (the bell and the administrators' messages). |
+| `SUITE_URL` | – | Address of the JSP-IT Business Suite dashboard. The link back to it is first in the sidebar, or in the top bar on small screens (on phones on a row of its own). With single sign-on it also turns on the [suite bar](#notifications-and-messages-in-the-suite) (the bell and the administrators' messages). |
 | `SUITE_INTERNAL_URL` | `SUITE_URL` | The dashboard's address for calls from this server (the suite bar), for example `http://portal:8080` inside the suite's network. |
 | `ISOLATED_MODE` | `false` | `true`: no connections to other servers at all, whatever the settings above say. `true` or `false`; anything else stops the start. See [Isolated mode](#isolated-mode). |
 
@@ -523,6 +523,10 @@ banners at the top of the page, each with **Dismiss**. A dismissed message is go
   session ends. An access token that expires within 30 seconds is refreshed at the provider with the app's client id
   and secret first, once per session even for parallel requests. They are kept only with `SUITE_URL` and single
   sign-on.
+- **One language in the whole suite.** The app follows the language chosen on the dashboard or in any app: the
+  dashboard's links open it in that language (`/auth/oidc/login?lang=fi` or `en`), and the bar's answer turns an open
+  page, texts in place. It is saved as the person's language. When the person uses this app's own switch, this server
+  tells the dashboard (`PUT /api/suite-bar/language`, at most 3 seconds; a failure does not stop the switch).
 - **Nothing breaks.** Without `SUITE_URL` or single sign-on, for a password session or one from before version
   0.8.0, when the token cannot be refreshed, and when the dashboard is down, slow or answers something unexpected,
   the page shows only the link back to the dashboard, as before; it never asks the person to sign in for the bar.

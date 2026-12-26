@@ -39,7 +39,7 @@ or cancelled), `already_open`, `template_archived`, `unknown_user` (the responsi
 | POST | `/api/auth/login` | – | `{ email, password }`. `404` with `AUTH_LOCAL_LOGIN=false`. |
 | POST | `/api/auth/logout` | – | Ends the session. For a single sign-on session the response has `logoutUrl`, the provider's sign-out address, where the client goes next. With single sign-on only it sets the `bc_signed_out` cookie, so the sign-in page shows a notice instead of going to the provider again. |
 | GET | `/api/me` | employee | The signed-in user |
-| PATCH | `/api/me` | employee | `{ name?, locale? }` (`en` or `fi`) |
+| PATCH | `/api/me` | employee | `{ name?, locale?, fromSuite? }`. `locale` is `en` or `fi`; with a [suite bar](#suite-bar) a new one is also told to the dashboard, unless `fromSuite` is `true` (the page got it from the bar). |
 | POST | `/api/me/password` | employee | `{ currentPassword, newPassword }` (at least 10 characters). `404` for users without a password and with `AUTH_LOCAL_LOGIN=false`. |
 
 ## Single sign-on
@@ -48,7 +48,7 @@ These are outside `/api` and available when `OIDC_ISSUER` is set (otherwise `404
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/auth/oidc/login?next=<path>` | Starts sign-in at the provider (authorization code flow with PKCE). `next` is a local path to return to. |
+| GET | `/auth/oidc/login?next=<path>&lang=<fi or en>` | Starts sign-in at the provider (authorization code flow with PKCE). `next` is a local path to return to. `lang`, optional, is the language chosen in the suite: it goes to the provider as `ui_locales` and is saved for the person before the first page. Another value is ignored. |
 | GET | `/auth/oidc/callback` | The provider returns here (`PUBLIC_URL/auth/oidc/callback`). Starts a session and redirects to `next`, or shows why sign-in failed (`400`, `403` or `503`). |
 | POST | `/auth/oidc/backchannel-logout` | The provider tells that a session has ended there (OpenID Connect Back-Channel Logout 1.0): a form with `logout_token`. Ends the app's sessions of the token's `sid`, or without it all the single sign-on sessions of its `sub`. `200` with an empty body, also when there were none; `400` with `error: "invalid_request"` for a token that is not valid; `503` with `error: "unavailable"` when the provider's keys cannot be read. |
 
@@ -141,7 +141,7 @@ messages. It asks these routes with the session cookie; the server asks the dash
 
 | Method | Path | Role | Description |
 |---|---|---|---|
-| GET | `/api/suite-bar` | employee | `{ unread, unreadText, complete, panelUrl, messages: [{ id, severity, text, link }] }`, checked and cleaned from the dashboard's answer: `unread` a whole number, `unreadText` at most 40 characters, `panelUrl` only under `SUITE_URL` (else `SUITE_URL/notifications`), at most 10 messages with `severity` `info` or `warning`, `text` 1 to 500 characters and `link` an `http(s)` address or `null`. `204` when there is no bar: no `SUITE_URL` or single sign-on, no token in the session (a password session or one from before 0.8.0, or a failed refresh), or the dashboard refused, did not answer within 3 seconds or answered something else. The answer is kept for a minute per session. `Cache-Control: no-store`. |
+| GET | `/api/suite-bar` | employee | `{ unread, unreadText, complete, panelUrl, messages: [{ id, severity, text, link }], language? }`, checked and cleaned from the dashboard's answer: `unread` a whole number, `unreadText` at most 40 characters, `panelUrl` only under `SUITE_URL` (else `SUITE_URL/notifications`), at most 10 messages with `severity` `info` or `warning`, `text` 1 to 500 characters and `link` an `http(s)` address or `null`. `language` is `fi` or `en`, and missing when the person has not chosen one in the suite. `204` when there is no bar: no `SUITE_URL` or single sign-on, no token in the session (a password session or one from before 0.8.0, or a failed refresh), or the dashboard refused, did not answer within 3 seconds or answered something else. The answer is kept for a minute per session. `Cache-Control: no-store`. |
 | POST | `/api/suite-bar/messages/:id/dismiss` | employee | Dismisses the message at the dashboard (and so in every app) and forgets the kept answer. Needs the CSRF header like every change. Always `204`, also when the dashboard cannot be reached. |
 
 Both routes are rate-limited (600 requests a minute per client address and route).

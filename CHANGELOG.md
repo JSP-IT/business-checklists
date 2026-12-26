@@ -22,10 +22,13 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Changed
 
-- The link back to JSP-IT Business Suite is always in the header. On a phone it was only in the menu.
+- The link back to JSP-IT Business Suite is always in the header, with the whole name also on a phone, where it was only
+  in the menu.
 
 ### Fixed
 
+- The app follows the language chosen in JSP-IT Business Suite. It opened in its own older language. The language you
+  choose here now also holds on the dashboard and in the other apps.
 - Today on the JSP-IT Business Suite dashboard gets the same overdue checklists and checklists due today that this app
   counts. Managers and administrators did not see there the checklists assigned to other people. Employees still see only
   their own and the shared ones, and calendar subscriptions do not change.

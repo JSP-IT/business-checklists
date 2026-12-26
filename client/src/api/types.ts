@@ -55,6 +55,8 @@ export interface SuiteBarState {
   complete: boolean;
   panelUrl: string;
   messages: SuiteBarMessage[];
+  /** The language the person has chosen in the suite; missing when there is none. */
+  language?: Locale;
 }
 
 export interface ManagedUser extends User {
