@@ -31,7 +31,7 @@ function routes(answer: () => Answer, status: Record<string, unknown> = {}) {
 }
 
 /** One in the top bar (small screens) and one in the sidebar; the styles show one of them. */
-const suiteLinks = () => screen.queryAllByRole('link', { name: 'JSP-IT Business Suite' });
+const suiteLinks = () => screen.queryAllByRole('link', { name: 'Business Suite' });
 const bells = () => screen.getAllByRole('link', { name: /^Notifications/ });
 
 afterEach(() => {
@@ -77,7 +77,7 @@ describe('suite bar', () => {
     expect(container.querySelector('.sidebar')!.querySelector('a')).toHaveClass('suite-link');
     for (const link of suiteLinks()) {
       // Always the whole name.
-      expect(link.textContent!.trim()).toBe('JSP-IT Business Suite');
+      expect(link.textContent!.trim()).toBe('Business Suite');
       expect(link.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
     }
   });

@@ -1,5 +1,7 @@
 import PDFDocument from 'pdfkit';
 import type { ChecklistDetail } from '../services/checklists.ts';
+import { suiteAppName } from '../services/suite-apps.ts';
+import { APP_NAMES } from '../services/suite-summary.ts';
 import { fill, formatDate, formatDateTime, labels, type Lang } from './labels.ts';
 
 const COLORS = {
@@ -25,7 +27,7 @@ export function checklistToPdf(c: ChecklistDetail, lang: Lang, organizationName:
     size: 'A4',
     margins: { top: MARGIN, bottom: MARGIN + 18, left: MARGIN, right: MARGIN },
     bufferPages: true,
-    info: { Title: `${L.checklist}: ${safe(c.title)}`, Author: safe(organizationName) || 'Business Checklists', Creator: 'Business Checklists' },
+    info: { Title: `${L.checklist}: ${safe(c.title)}`, Author: safe(organizationName) || APP_NAMES[lang], Creator: APP_NAMES[lang] },
     lang: lang === 'fi' ? 'fi-FI' : 'en-GB',
   });
   const chunks: Buffer[] = [];
@@ -60,7 +62,7 @@ export function checklistToPdf(c: ChecklistDetail, lang: Lang, organizationName:
     ]);
   }
   if (c.templateVersion) facts.push([L.template, `${L.version} ${c.templateVersion}`]);
-  if (c.source) facts.push([L.source, safe(c.source.title ? `${c.source.appName}: ${c.source.title}` : c.source.appName)]);
+  if (c.source) facts.push([L.source, safe([suiteAppName(c.source.app, lang), c.source.title].filter(Boolean).join(': '))]);
   const factsTop = doc.y;
   const rowH = 18;
   doc.rect(MARGIN, factsTop, width, facts.length * rowH + 10).fill(COLORS.band);

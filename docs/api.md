@@ -326,7 +326,7 @@ Unknown fields are ignored. An invalid body gives `400` with `error: "validation
   checklist to anyone matched; when no one is named, it is shared with the team (unassigned). An employee starts
   checklists only for themselves, so their task goes to them whoever is named. When the named person is not found
   or may not be assigned, the checklist goes to the caller (the person behind the token).
-- **Source.** The checklist shows "From Meeting Minutes: Weekly meeting 7.12.2026" ("Sovelluksesta Meeting Minutes:
+- **Source.** The checklist shows "From Meeting Minutes: Weekly meeting 7.12.2026" ("Sovelluksesta Kokousmuistio:
   ...") with a link to `url` that opens in a new tab, and the PDF export has a *Source* row. The app's name comes
   from the suite's apps (`meeting-minutes` is Meeting Minutes); an unknown app is shown by its id.
   `GET /api/checklists/:id` returns it as `source: { app, appName, title, url }`, or `null` for a checklist started

@@ -779,7 +779,7 @@ export class ChecklistService {
       .prepare('SELECT id, user_id AS userId, author_name AS authorName, body, created_at AS createdAt FROM comments WHERE checklist_id = ? ORDER BY created_at, id')
       .all(id) as unknown as Comment[];
     const source: ChecklistSource | null = sourceApp
-      ? { app: sourceApp, appName: suiteAppName(sourceApp), title: sourceTitle, url: /^https?:\/\//i.test(sourceUrl) ? sourceUrl : null }
+      ? { app: sourceApp, appName: suiteAppName(sourceApp, 'en'), title: sourceTitle, url: /^https?:\/\//i.test(sourceUrl) ? sourceUrl : null }
       : null;
     return {
       ...row,

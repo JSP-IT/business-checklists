@@ -1,7 +1,7 @@
 import type { MessageKey } from './en.ts';
 
 export const fi: Record<MessageKey, string> = {
-  'app.name': 'Business Checklists',
+  'app.name': 'Tarkistuslistat',
   'app.tagline': 'Rutiinit kunnolla joka päivä. Avaus ja sulkeminen, ylläpito sekä laatu- ja turvallisuustarkastukset yhdessä paikassa.',
   'app.skip': 'Siirry sisältöön',
   'app.isolated': 'Eristetty',
@@ -16,7 +16,7 @@ export const fi: Record<MessageKey, string> = {
   'nav.signOut': 'Kirjaudu ulos',
   'nav.openMenu': 'Avaa valikko',
   'nav.closeMenu': 'Sulje valikko',
-  'nav.suite': 'JSP-IT Business Suite',
+  'nav.suite': 'Business Suite',
 
   'suiteBar.notifications': 'Ilmoitukset',
   'suiteBar.info': 'Tiedote',
@@ -80,7 +80,7 @@ export const fi: Record<MessageKey, string> = {
   'auth.ssoText': 'Kirjaudu organisaatiosi tunnuksella.',
   'auth.orPassword': 'Tai kirjaudu sähköpostiosoitteella ja salasanalla:',
 
-  'setup.title': 'Ota Business Checklists käyttöön',
+  'setup.title': 'Ota Tarkistuslistat käyttöön',
   'setup.text': 'Luo ensimmäinen ylläpitäjän tunnus. Voit lisätä tiimisi myöhemmin.',
   'setup.textAgain': 'Yksikään ylläpitäjä ei pääse kirjautumaan, koska kaikki ovat käyttäneet kertakirjautumista ja se on nyt pois päältä. Aseta salasana tässä. Jos sinulla on tunnus, käytä sen sähköpostiosoitetta.',
   'setup.code': 'Koodi',
@@ -338,7 +338,7 @@ export const fi: Record<MessageKey, string> = {
   'users.newPassword': 'Uusi salasana käyttäjälle {name}',
 
   'settings.title': 'Asetukset',
-  'settings.isolated': 'Eristetty tila: sovellus ei ota yhteyksiä ulospäin. Kertakirjautuminen ja JSP-IT Business Suiten ominaisuudet ovat pois päältä.',
+  'settings.isolated': 'Eristetty tila: sovellus ei ota yhteyksiä ulospäin. Kertakirjautuminen ja Business Suiten ominaisuudet ovat pois päältä.',
   'settings.profile': 'Profiili',
   'settings.appearance': 'Kieli ja ulkoasu',
   'settings.password': 'Vaihda salasana',

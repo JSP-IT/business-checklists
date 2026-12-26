@@ -32,7 +32,7 @@ function ssoConfig(localLogin = true, extra: Record<string, string> = {}): Parti
     NODE_ENV: 'test',
     OIDC_ISSUER: provider.issuer,
     OIDC_CLIENT_SECRET: 'test-secret',
-    OIDC_PROVIDER_NAME: 'JSP-IT Business Suite',
+    OIDC_PROVIDER_NAME: 'Business Suite',
     PUBLIC_URL,
     SUITE_URL: 'https://suite.example.test',
     AUTH_LOCAL_LOGIN: String(localLogin),
@@ -178,7 +178,7 @@ describe('single sign-on', () => {
     // The web client's next request is same-site and carries the session cookie.
     const status = (await client.get('/api/auth/status')).json();
     expect(status).toMatchObject({ user: { email: 'new.person@example.com', name: 'Test sub-new', role: 'manager' }, localLogin: true, canChangePassword: false });
-    expect(status.sso).toEqual({ providerName: 'JSP-IT Business Suite' });
+    expect(status.sso).toEqual({ providerName: 'Business Suite' });
     expect(status.suiteUrl).toBe('https://suite.example.test');
     expect(userRow(t, 'new.person@example.com')).toMatchObject({ oidc_subject: 'sub-new', role: 'manager' });
     // A user created by single sign-on cannot sign in with a password.
@@ -231,6 +231,7 @@ describe('single sign-on', () => {
     const fi = await signIn(t, person('sub-1', 'someone@example.com', CLIENT_ID), { lang: 'fi-FI,fi;q=0.9' });
     expect(fi.callback.body).toContain('Sinulla ei ole pääsyä tähän sovellukseen. Kysy ylläpitäjältä.');
     expect(fi.callback.body).toContain('<html lang="fi">');
+    expect(fi.callback.body).toContain('– Tarkistuslistat</title>');
 
     const otherClient = person('sub-2', 'someone@example.com', CLIENT_ID);
     otherClient.resource_access = { 'meeting-minutes': { roles: ['admin'] } };
@@ -1223,7 +1224,8 @@ describe('suite tasks', () => {
         targets: [{ id: 'new', title: 'New one-off checklist', detail: 'A checklist with the task as its only item' }],
       });
     }
-    const fi = (await targets(t, await adminToken(), 'fi-FI,fi;q=0.9')).json() as { targets: { id: string; title: string; detail: string }[] };
+    const fi = (await targets(t, await adminToken(), 'fi-FI,fi;q=0.9')).json() as { name: string; targets: { id: string; title: string; detail: string }[] };
+    expect(fi.name).toBe('Tarkistuslistat');
     expect(fi.targets).toEqual([{ id: 'new', title: 'Uusi kertaluonteinen tarkistuslista', detail: 'Tarkistuslista, jonka ainoa kohta on tehtävä' }]);
     for (const target of fi.targets) expect(target.id).toMatch(/^[A-Za-z0-9_.:-]{1,80}$/);
   });

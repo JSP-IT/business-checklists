@@ -14,7 +14,7 @@ export const en = {
   'nav.signOut': 'Sign out',
   'nav.openMenu': 'Open menu',
   'nav.closeMenu': 'Close menu',
-  'nav.suite': 'JSP-IT Business Suite',
+  'nav.suite': 'Business Suite',
 
   'suiteBar.notifications': 'Notifications',
   'suiteBar.info': 'Notice',
@@ -336,7 +336,7 @@ export const en = {
   'users.roleSso': 'Set by single sign-on: the next sign-in replaces a change made here.',
 
   'settings.title': 'Settings',
-  'settings.isolated': 'Isolated mode: this app makes no outbound connections. Single sign-on and the features of JSP-IT Business Suite are off.',
+  'settings.isolated': 'Isolated mode: this app makes no outbound connections. Single sign-on and the features of Business Suite are off.',
   'settings.profile': 'Profile',
   'settings.appearance': 'Language and appearance',
   'settings.password': 'Change password',

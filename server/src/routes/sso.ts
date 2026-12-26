@@ -16,7 +16,7 @@ import { addDemo, demoRecords, demoStatus, removeDemo } from '../services/suite-
 import { exportDocument, IMPORT_BODY_LIMIT, ImportRefused, importDocument, importStatus } from '../services/suite-export.ts';
 import { suiteAgendaItems, suiteFeedItems } from '../services/suite-feed.ts';
 import { NOTIFICATION_DAYS, notificationKinds, suiteNotifications } from '../services/suite-notifications.ts';
-import { APP_ID, APP_NAME, suiteSummaryItems } from '../services/suite-summary.ts';
+import { APP_ID, APP_NAMES, suiteSummaryItems } from '../services/suite-summary.ts';
 import { createSuiteTask, NEW_TARGET, suiteTaskStatuses, suiteTaskTargets } from '../services/suite-tasks.ts';
 import {
   idempotencyKey,
@@ -62,7 +62,7 @@ export async function registerSsoRoutes(app: FastifyInstance, ctx: AppContext): 
       .status(status)
       .header('Cache-Control', 'no-store')
       .type('text/html; charset=utf-8')
-      .send(ssoErrorPage(error, lang ?? pickLang(req.headers['accept-language']), APP_NAME));
+      .send(ssoErrorPage(error, lang ?? pickLang(req.headers['accept-language'])));
   };
 
   // Rate limits of the routes that check a sign-in or an access token (see route-limits.ts).
@@ -301,7 +301,7 @@ export async function registerSsoRoutes(app: FastifyInstance, ctx: AppContext): 
   app.get('/api/suite/tasks/targets', suite, async (req, reply) => {
     const person = await suitePerson(req, reply);
     if (!person) return reply;
-    return { contract: 1, app: APP_ID, name: APP_NAME, targets: suiteTaskTargets(person.lang) };
+    return { contract: 1, app: APP_ID, name: APP_NAMES[person.lang], targets: suiteTaskTargets(person.lang) };
   });
 
   /**

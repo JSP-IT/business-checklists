@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { Check, ChevronDown, Download, ExternalLink, MessageSquare, PencilLine, RotateCcw, Trash2, XCircle } from 'lucide-react';
 import { api, fieldErrors } from '../api/client.ts';
 import type { ChecklistDetail, ChecklistItem, ChecklistSource, Comment, DirectoryUser, Locale } from '../api/types.ts';
+import { suiteAppName } from '../i18n/app-names.ts';
 import { useI18n } from '../i18n/index.tsx';
 import { Card, CategoryChip, DueText, EmptyState, ErrorNotice, Field, Flash, Loading, Notice, Progress, StateBadge, useFlash, useLoader } from '../components/ui.tsx';
 
@@ -113,8 +114,8 @@ function ItemRow({ item, canWork, onChange }: { item: ChecklistItem; canWork: bo
  * comes from another app, so only http and https addresses become links.
  */
 function SourceLine({ source }: { source: ChecklistSource }) {
-  const { t } = useI18n();
-  const from = t('run.source', { app: source.appName });
+  const { t, locale } = useI18n();
+  const from = t('run.source', { app: suiteAppName(source.app, locale, source.appName) });
   const url = source.url && /^https?:\/\//i.test(source.url) ? source.url : null;
   const link = (text: string) =>
     url ? (

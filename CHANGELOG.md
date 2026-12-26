@@ -22,8 +22,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Changed
 
-- The link back to JSP-IT Business Suite is always in the header, with the whole name also on a phone, where it was only
-  in the menu.
+- In Finnish, this app and the others of JSP-IT Business Suite are called by their Finnish names everywhere, as here
+  *Tarkistuslistat*. Earlier the names were partly in English.
+- The link back to JSP-IT Business Suite is always in the header and says **Business Suite**, also on a phone, where it was
+  only in the menu. The other texts of the app call the suite by the same name.
 
 ### Fixed
 

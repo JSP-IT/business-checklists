@@ -1,4 +1,5 @@
 import type { Lang } from '../export/labels.ts';
+import { APP_NAMES } from '../services/suite-summary.ts';
 import type { LinkRefusal } from './link.ts';
 
 /** Picks Finnish or English from an Accept-Language header, by preference order; English when neither is there. */
@@ -46,7 +47,7 @@ const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 /** A small stand-alone page that explains why single sign-on failed. */
-export function ssoErrorPage(error: SsoError, lang: Lang, appName: string): string {
+export function ssoErrorPage(error: SsoError, lang: Lang): string {
   const m = messages[lang];
   return `<!doctype html>
 <html lang="${lang}">
@@ -54,7 +55,7 @@ export function ssoErrorPage(error: SsoError, lang: Lang, appName: string): stri
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>${escapeHtml(m.title)} – ${escapeHtml(appName)}</title>
+<title>${escapeHtml(m.title)} – ${escapeHtml(APP_NAMES[lang])}</title>
 <link rel="stylesheet" href="/auth/oidc/error.css">
 </head>
 <body>

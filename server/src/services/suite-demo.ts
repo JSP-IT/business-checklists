@@ -106,7 +106,7 @@ const TASKS: { record: string; app: string; sent: string; title: Text; source: T
     due: (sent) => sent,
     detail: (lang, sent) =>
       lang === 'fi'
-        ? `Vanhentui ${dateText(addDays(sent, -2), lang)}.\nNumero tai tunniste: INSP-1177\nKoskee: Henkilönostin\nMyöntäjä: Tarkastuslaitos\nKun uusiminen on tehty, kirjaa uusi päättymispäivä Document Expiry Trackeriin.`
+        ? `Vanhentui ${dateText(addDays(sent, -2), lang)}.\nNumero tai tunniste: INSP-1177\nKoskee: Henkilönostin\nMyöntäjä: Tarkastuslaitos\nKun uusiminen on tehty, kirjaa uusi päättymispäivä Asiakirjaseurantaan.`
         : `Expired on ${dateText(addDays(sent, -2), lang)}.\nNumber or identifier: INSP-1177\nConcerns: Lifting platform\nIssued by: Inspection company\nWhen the renewal is done, record the new expiry date in Document Expiry Tracker.`,
   },
 ];

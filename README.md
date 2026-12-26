@@ -10,7 +10,8 @@ A self-hosted application for **recurring business routines**: opening and closi
 monthly reporting, quarterly safety checks and annual inspections. Write a routine once as a **template**, give it
 a **schedule**, and the app creates a checklist on every due date, assigns it to the right person, shows what is
 **overdue** and keeps a **completion history** that records who ticked off which item and when. Export the history as
-**PDF** or **CSV**. The interface is available in **Finnish and English**, in light and dark themes.
+**PDF** or **CSV**. The interface is available in **Finnish and English**, in light and dark themes. In Finnish the app
+is called *Tarkistuslistat*.
 
 Everything runs on your own server with a single SQLite file. No external AI services, paid APIs or telemetry.
 
@@ -378,7 +379,7 @@ All settings are environment variables; see [.env.example](.env.example).
 | `OIDC_ISSUER` | – | Single sign-on provider, for example `https://auth.example.com/realms/jsp-suite`. Turns single sign-on on; needs `PUBLIC_URL`. See [Single sign-on](#single-sign-on-and-jsp-it-business-suite). |
 | `OIDC_CLIENT_ID` | `business-checklists` | The app's client id at the provider. |
 | `OIDC_CLIENT_SECRET` | – | The client secret (or `OIDC_CLIENT_SECRET_FILE`, a file that holds it). |
-| `OIDC_PROVIDER_NAME` | – | Name on the sign-in button, for example `JSP-IT Business Suite`. |
+| `OIDC_PROVIDER_NAME` | – | Name on the sign-in button, for example `Business Suite`. |
 | `AUTH_LOCAL_LOGIN` | `true` | `false` turns off password sign-in, the first-run setup page and user and password management when single sign-on is on. |
 | `SUITE_URL` | – | Address of the JSP-IT Business Suite dashboard. The link back to it is first in the sidebar, or in the top bar on small screens (on phones on a row of its own). With single sign-on it also turns on the [suite bar](#notifications-and-messages-in-the-suite) (the bell and the administrators' messages). |
 | `SUITE_INTERNAL_URL` | `SUITE_URL` | The dashboard's address for calls from this server (the suite bar), for example `http://portal:8080` inside the suite's network. |
@@ -482,7 +483,7 @@ Then set `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `PUBLIC_URL` 
   team when no one is named; employees start checklists only for themselves, as in the app. When the named person is
   not found or may not be assigned, the checklist goes to the person who sent it, and the answer says so. The
   checklist shows where it came from, for example "From Meeting Minutes: Weekly meeting 7.12.2026" with a link
-  ("Sovelluksesta Meeting Minutes: ..." in Finnish), also on its PDF. The same `Idempotency-Key` from the same person
+  ("Sovelluksesta Kokousmuistio: ..." in Finnish), also on its PDF. The same `Idempotency-Key` from the same person
   returns the checklist created earlier instead of a second one; deleting the checklist frees the key. Otherwise the
   checklist is like any other: in the lists, the Today view, history, and the suite summary, feed, agenda and
   notifications. The app sends no emails. These endpoints are authenticated like the summary.
