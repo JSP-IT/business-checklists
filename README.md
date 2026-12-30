@@ -3,6 +3,11 @@
 [![CI](https://github.com/JSP-IT/business-checklists/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/JSP-IT/business-checklists/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/JSP-IT/business-checklists)](https://github.com/JSP-IT/business-checklists/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Node.js 24](https://img.shields.io/badge/Node.js-24-5fa04e)
+![TypeScript](https://img.shields.io/badge/TypeScript-6-3178c6)
+![React 19](https://img.shields.io/badge/React-19-149eca)
+![Fastify 5](https://img.shields.io/badge/Fastify-5-000000)
+![SQLite](https://img.shields.io/badge/SQLite-embedded-003b57)
 
 > **Part of [Business Suite](https://github.com/JSP-IT/jsp-business-suite)**: JSP-IT business apps as one self-hosted suite, with single sign-on, a shared dashboard and one Docker Compose setup. Business Checklists also works on its own, as described below.
 
