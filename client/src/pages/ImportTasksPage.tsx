@@ -132,8 +132,8 @@ export function ImportTasksPage() {
       {result && (
         <Card title={t('importTasks.doneTitle')}>
           <Notice kind={result.created > 0 ? 'success' : 'info'}>
-            {result.created > 0 && <p>{t('importTasks.created', { count: result.created })}</p>}
-            {result.alreadyImported.length > 0 && <p>{t('importTasks.skipped', { count: result.alreadyImported.length })}</p>}
+            {result.created > 0 && <div>{t('importTasks.created', { count: result.created })}</div>}
+            {result.alreadyImported.length > 0 && <div>{t('importTasks.skipped', { count: result.alreadyImported.length })}</div>}
           </Notice>
           <div className="form-actions">
             <button type="button" className="button" onClick={reset}>
@@ -186,8 +186,10 @@ export function ImportTasksPage() {
             {imported.map((x) => (
               <li key={x.sourceId}>
                 <span>{x.title}</span>
-                <span className="badge badge--done">
-                  <CheckCircle2 size={14} aria-hidden="true" /> {t('importTasks.imported')}
+                <span>
+                  <span className="badge badge--done">
+                    <CheckCircle2 size={14} aria-hidden="true" /> {t('importTasks.imported')}
+                  </span>
                 </span>
                 {x.imported?.checklist ? (
                   <Link to={`/checklists/${x.imported.checklist.id}`}>{x.imported.checklist.title}</Link>
@@ -225,7 +227,7 @@ export function ImportTasksPage() {
                             {(p) => <input {...p} required maxLength={300} value={draft.title} onChange={(e) => change(x.sourceId, { title: e.target.value })} />}
                           </Field>
                           <Field label={t('importTasks.description', { n: i + 1 })} error={errors[`tasks.${at}.instructions`]} optional>
-                            {(p) => <textarea {...p} rows={6} maxLength={4000} value={draft.instructions} onChange={(e) => change(x.sourceId, { instructions: e.target.value })} />}
+                            {(p) => <textarea {...p} rows={8} maxLength={4000} value={draft.instructions} onChange={(e) => change(x.sourceId, { instructions: e.target.value })} />}
                           </Field>
                         </>
                       )}

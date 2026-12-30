@@ -26,7 +26,7 @@ const sets = only
 
 // Texts the script looks for in the sample data and the interface, per language of the sample data.
 const TEXT = {
-  en: { opening: 'Opening procedure', templateQuery: 'Opening', edit: 'Edit', count: 'Stockroom, December 2026', products: ['Espresso beans 500 g', 'Spice mix 1 kg'], shelf: 'Shelf A', unit: 'pcs' },
+  en: { opening: 'Opening procedure', templateQuery: 'Opening', edit: 'Edit', count: 'Stockroom, December 2026', products: ['Espresso beans 500 g', 'Spice mix 1 kg'], places: ['Shelf A', 'Cold room'], units: ['pcs', 'kg'] },
   fi: { opening: 'Aamun avausrutiini', templateQuery: 'Aamun avaus', edit: 'Muokkaa' },
 };
 
@@ -35,7 +35,7 @@ function taskFile(text) {
   const file = JSON.parse(readFileSync(new URL('../docs/examples/stock-counter-discrepancy-tasks.json', import.meta.url), 'utf8'));
   if (text.count) {
     file.count.name = text.count;
-    file.tasks.forEach(({ product }, i) => Object.assign(product, { name: text.products[i], location: text.shelf, unit: text.unit }));
+    file.tasks.forEach(({ product }, i) => Object.assign(product, { name: text.products[i], location: text.places[i], unit: text.units[i] }));
   }
   return { name: 'tasks.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) };
 }
@@ -130,10 +130,13 @@ async function takeSet(lang, base) {
   {
     const { context, page } = await session({ email: 'manager@example.com', password: 'manager-demo-2026' });
     await shot(page, 'checklists', '/checklists');
+    // A taller viewport, so that the whole form and the sidebar fit in the image.
+    await page.setViewportSize({ width: 1440, height: 1840 });
     await page.goto(`${base}/checklists/import`);
     await page.locator('input[type=file]').setInputFiles(taskFile(text));
     await page.locator('.editor-item').first().waitFor();
-    await shot(page, 'import-tasks', null, { fullPage: true });
+    await shot(page, 'import-tasks', null);
+    await page.setViewportSize({ width: 1440, height: 900 });
     await shot(page, 'history', '/history');
     await shot(page, 'templates', '/templates');
     const templates = await page.evaluate(
