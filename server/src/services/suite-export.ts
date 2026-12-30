@@ -150,6 +150,8 @@ const ROWS = {
     doneBy: userRef,
     doneByName: str(120),
     note: str(2000),
+    // Not in the documents of versions before the import of tasks from a file.
+    sourceId: z.string().regex(SUITE_TOKEN).nullable().default(null),
   }),
   comments: z.object({
     id: rowId,
@@ -284,6 +286,7 @@ const TABLES: { key: TableKey; table: string; fields: Field[] }[] = [
       { col: 'done_by', key: 'doneBy', kind: 'user' },
       { col: 'done_by_name', key: 'doneByName' },
       { col: 'note', key: 'note' },
+      { col: 'source_id', key: 'sourceId' },
     ],
   },
   {
@@ -532,6 +535,7 @@ function checkReferences(doc: z.output<typeof documentSchema>): void {
   unique('templateVersions', 'template version', (r) => `${r.templateId as number}:${r.version as number}`);
   unique('checklists', 'occurrence of a schedule', (r) => (r.scheduleId === null || r.occurrenceDate === null ? null : `${r.scheduleId as number}:${r.occurrenceDate as string}`));
   unique('checklists', 'Idempotency-Key of a person', (r) => (r.suiteKey === null || r.createdBy === null ? null : JSON.stringify([r.createdBy, r.suiteKey])));
+  unique('checklistItems', 'sourceId', (r) => r.sourceId as string | null);
   const versions = new Set(data.templateVersions.map((v) => `${v.templateId as number}:${v.version as number}`));
   for (const [i, t] of data.templates.entries()) {
     if (!versions.has(`${t.id}:${t.currentVersion as number}`)) throw invalid(`document.data.templates.${i}.currentVersion: No such version of the template`);

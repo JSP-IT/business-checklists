@@ -1,0 +1,34 @@
+{
+  "format": "stock-counter-discrepancy-tasks",
+  "formatVersion": 1,
+  "count": {
+    "name": "Varasto, joulukuu 2026",
+    "completedAt": "2026-12-30T14:05:00Z"
+  },
+  "tasks": [
+    {
+      "sourceId": "stock-counter:discrepancy:3f2a9c0d5b7e4816a1c4d8e2f6079b35-12",
+      "product": {
+        "sku": "KAH-003",
+        "name": "Espressopavut 500 g",
+        "location": "Hylly A",
+        "unit": "kpl"
+      },
+      "expected": "20",
+      "counted": "18",
+      "difference": "-2"
+    },
+    {
+      "sourceId": "stock-counter:discrepancy:3f2a9c0d5b7e4816a1c4d8e2f6079b35-41",
+      "product": {
+        "barcode": "2000123000992",
+        "name": "Mausteseos irtomyynti",
+        "location": "Kylmiö",
+        "unit": "kg"
+      },
+      "expected": null,
+      "counted": "2.25",
+      "difference": "2.25"
+    }
+  ]
+}

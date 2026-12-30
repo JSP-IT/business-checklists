@@ -35,6 +35,9 @@ unbounded number of checklists).
   records of its own. Demo users cannot sign in, and tasks from other apps are never assigned to them. A task is
   assigned with the sender's own role, as in the app: an employee's task always goes to the employee. The task status
   endpoint tells only about checklists the person may open in the app.
+- **Imported files:** the only file the app imports is Stock Counter's [task file](docs/discrepancy-tasks.md). The server
+  checks its size, number of tasks, every field and the person's right to the destination both in the preview and in the
+  import, and creates all of the chosen tasks or none. Texts of the file are shown as plain text.
 - **Single sign-on (optional):** the authorization code flow with PKCE, `state` and `nonce`. The pending state is
   kept on the server and bound to the browser with a short-lived (10 minutes) `HttpOnly`, `SameSite=Lax` cookie;
   each state works once. ID tokens and access tokens are checked for their signature against the provider's key

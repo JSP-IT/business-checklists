@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { ListChecks, Plus, Search } from 'lucide-react';
+import { FileUp, ListChecks, Plus, Search } from 'lucide-react';
 import { api, fieldErrors, qs } from '../api/client.ts';
 import type { Category, ChecklistDetail, ChecklistSummary, DirectoryUser, Page, TemplateSummary } from '../api/types.ts';
 import { useAuth } from '../auth.tsx';
@@ -49,9 +49,14 @@ export function ChecklistsPage() {
         title={t('checklists.title')}
         subtitle={t('checklists.subtitle')}
         actions={
-          <Link to="/checklists/new" className="button button--primary">
-            <Plus size={18} aria-hidden="true" /> {t('checklists.new')}
-          </Link>
+          <>
+            <Link to="/checklists/import" className="button">
+              <FileUp size={18} aria-hidden="true" /> {t('checklists.import')}
+            </Link>
+            <Link to="/checklists/new" className="button button--primary">
+              <Plus size={18} aria-hidden="true" /> {t('checklists.new')}
+            </Link>
+          </>
         }
       />
       <Card className="filters">

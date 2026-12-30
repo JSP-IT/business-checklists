@@ -27,7 +27,7 @@ Errors are JSON: `{ "error": "<code>", "message": "<text>" }`.
 
 Conflict codes: `required_items_open` (complete every required item first), `not_open` (the checklist is completed
 or cancelled), `already_open`, `template_archived`, `unknown_user` (the responsible person is not an active user),
-`unknown_category`, `category_exists`, and the user management codes `email_taken` and `last_admin`.
+`unknown_category`, `category_exists`, `not_a_destination` (tasks cannot be imported to this checklist), and the user management codes `email_taken` and `last_admin`.
 
 ## Authentication and profile
 
@@ -289,8 +289,8 @@ Accept-Language: en
 }
 ```
 
-`new` is the only target (Finnish: "Uusi kertaluonteinen tarkistuslista"). Adding an item to an existing checklist
-is not offered, because a checklist keeps the items it was created with.
+`new` is the only target (Finnish: "Uusi kertaluonteinen tarkistuslista"). An existing checklist is
+not offered, because the sending app follows the task by its checklist.
 
 ```
 POST /api/suite/tasks
@@ -395,6 +395,71 @@ Authorization: Bearer <access token>
   completed (UTC), or `null` unless `status` is `done`; a reopened checklist is `open` again. `title`, `url` and
   `assignee` are as in the `POST` answer, as the checklist is now.
 
+## Tasks from a stock count
+
+These import the discrepancies that Stock Counter saved in a file. The file is defined in
+[discrepancy-tasks.md](discrepancy-tasks.md). They use the session cookie and the CSRF header like the other endpoints of
+the web client, and are there without single sign-on and in isolated mode too.
+
+| Method | Path | Role | Description |
+|---|---|---|---|
+| POST | `/api/discrepancy-tasks/preview` | employee | `{ file, lang? }`: what the file proposes, in the language `lang` (default the user's). Creates nothing. The body is at most 1 MB. |
+| POST | `/api/discrepancy-tasks/import` | employee | `{ file, destination, tasks }`: creates the chosen tasks, all or none. The body is at most 6 MB. |
+
+`file` is the content of the file as JSON. The preview answers:
+
+```json
+{
+  "count": { "name": "Varasto, joulukuu 2026", "completedAt": "2026-12-30T14:05:00.000Z" },
+  "checklistTitle": "Stock count discrepancies: Varasto, joulukuu 2026",
+  "tasks": [
+    {
+      "sourceId": "stock-counter:discrepancy:3f2a9c0d5b7e4816a1c4d8e2f6079b35-12",
+      "kind": "missing",
+      "product": { "sku": "KAH-003", "barcode": "", "name": "Espressopavut 500 g", "location": "Hylly A", "unit": "kpl" },
+      "expected": "20 kpl",
+      "counted": "18 kpl",
+      "difference": "−2 kpl",
+      "title": "Investigate missing stock: Espressopavut 500 g",
+      "instructions": "Stock count: Varasto, joulukuu 2026\nProduct: Espressopavut 500 g\n…",
+      "imported": null
+    }
+  ],
+  "destinations": [{ "id": 12, "title": "Warehouse week", "dueDate": "2026-12-31", "assigneeName": null }]
+}
+```
+
+- `kind` is `missing`, `surplus` or `not_listed`. `expected` and `counted` are `null` as in the file.
+- `imported` is `null` for a new task. For one that is in the app already it is `{ "checklist": { id, title, status } }`, or
+  `{ "checklist": null }` when the user may not open the checklist.
+- `destinations` has the open checklists that the user may add the tasks to, by due date, at most 500.
+
+The import takes the same file with the choices:
+
+```json
+{
+  "file": { "format": "stock-counter-discrepancy-tasks", "…": "…" },
+  "destination": { "type": "new", "title": "Stock count follow-up", "dueDate": "2027-01-08", "assigneeId": null },
+  "tasks": [
+    { "sourceId": "stock-counter:discrepancy:3f2a9c0d5b7e4816a1c4d8e2f6079b35-12", "title": "Look for the espresso beans", "instructions": "Shelf A, then the café" }
+  ]
+}
+```
+
+- `destination` is `{ "type": "new", title, dueDate, assigneeId? }` or `{ "type": "existing", checklistId }`. A new checklist
+  of an employee is always their own. Employees can add only to their own open checklists: a shared one gives `403`, someone
+  else's `404`.
+- `tasks` has 1 to 200 tasks of the file. `title` is 1–300 characters and `instructions` at most 4000.
+- The answer is `{ checklistId, created, alreadyImported }`: `201` when tasks were created, `200` when all of them were in the
+  app already. Then `created` is 0, `checklistId` is `null` and no checklist is made. `alreadyImported` lists the
+  `sourceId`s that were left out.
+
+Errors with `400`: `unsupported_format` (another kind of file), `unsupported_version` (from a newer Stock Counter),
+`invalid_file` (`message` tells the field), `unknown_task` (a chosen task is not in the file) and `validation`. With `409`:
+`not_open`, `not_a_destination` and `unknown_user`. With `413`: the body is too large.
+
+An item of `GET /api/checklists/:id` has `sourceApp`: `stock-counter` for an imported one, otherwise `null`.
+
 ## Business Suite export and import
 
 The suite moves an organization's data from one installation to another (for example from a hosted suite to its own
@@ -447,7 +512,7 @@ header.
 | `templateItems` | `id`, `versionId`, `position`, `title`, `instructions`, `required` |
 | `schedules` | `id`, `templateId`, `frequency`, `interval`, `weekdays` (1 = Monday), `monthDay`, `month`, `startDate`, `endDate`, `dueOffsetDays`, `assignee`, `active`, `lastGeneratedOn`, `createdAt`, `updatedAt` |
 | `checklists` | `id`, `templateId`, `templateVersion`, `scheduleId`, `occurrenceDate`, `title`, `description`, `categoryId`, `assignee`, `dueDate`, `status`, `completionNote`, `completedAt`, `completedBy`, `completedByName`, `createdBy`, `createdAt`, `updatedAt`, `sourceApp`, `sourceTitle`, `sourceUrl`, `suiteKey` (a task's `Idempotency-Key`) |
-| `checklistItems` | `id`, `checklistId`, `position`, `title`, `instructions`, `required`, `done`, `doneAt`, `doneBy`, `doneByName`, `note` |
+| `checklistItems` | `id`, `checklistId`, `position`, `title`, `instructions`, `required`, `done`, `doneAt`, `doneBy`, `doneByName`, `note`, `sourceId` (of an [imported task](discrepancy-tasks.md), otherwise `null`; missing in the exports of older versions) |
 | `comments` | `id`, `checklistId`, `user`, `authorName`, `body`, `createdAt` |
 
 - Demo data is never exported. Real records are exported as `DELETE /api/suite/demo` would leave them: a reference

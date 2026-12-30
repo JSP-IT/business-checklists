@@ -177,6 +177,8 @@ export interface ChecklistItem {
   doneByName: string;
   note: string;
   state: ItemState;
+  /** The app whose file the item was imported from, or null. */
+  sourceApp: string | null;
 }
 
 export interface Comment {
@@ -193,6 +195,37 @@ export interface ChecklistSource {
   appName: string;
   title: string;
   url: string | null;
+}
+
+/** One task that a discrepancy file proposes (POST /api/discrepancy-tasks/preview). Quantities are texts with the unit. */
+export interface ProposedTask {
+  sourceId: string;
+  kind: 'missing' | 'surplus' | 'not_listed';
+  product: { sku: string; barcode: string; name: string; location: string; unit: string };
+  /** Null when the product was not on the list. */
+  expected: string | null;
+  /** Null when the product was not counted. */
+  counted: string | null;
+  difference: string;
+  title: string;
+  instructions: string;
+  /** Set when the task is in the app already; the checklist is null when the person may not open it. */
+  imported: { checklist: { id: number; title: string; status: ChecklistStatus } | null } | null;
+}
+
+export interface TaskImportPreview {
+  count: { name: string; completedAt: string };
+  checklistTitle: string;
+  tasks: ProposedTask[];
+  /** The open checklists that the person may add the tasks to. */
+  destinations: { id: number; title: string; dueDate: string; assigneeName: string | null }[];
+}
+
+export interface ImportedTasks {
+  /** Null when nothing was created. */
+  checklistId: number | null;
+  created: number;
+  alreadyImported: string[];
 }
 
 export interface ChecklistDetail extends ChecklistSummary {

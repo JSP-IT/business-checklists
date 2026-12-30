@@ -58,6 +58,9 @@ Everything runs on your own server with a single SQLite file. No external AI ser
 - **Working through a checklist**: tick items off on a phone or a desktop; each item records who did it and when.
   Add notes to items and comments to the checklist. A checklist can be completed when all required items are
   done; optional items left open are marked *not done*.
+- **Follow-up of stock counts**: import the discrepancies that
+  [Stock Counter](https://github.com/JSP-IT/stock-counter) saved in a file. See the proposed tasks first, edit them and
+  choose a new or an open checklist. The same discrepancy never becomes a task twice.
 - **Overdue tracking**: open checklists past their due date are shown as **overdue** on the Today view and in the
   lists.
 - **History**: completed checklists with search and filters by category, template, person and date range.
@@ -93,8 +96,8 @@ Everything runs on your own server with a single SQLite file. No external AI ser
 | Today view (dark theme, Finnish) | Settings and categories (dark theme, Finnish) |
 | ![Today view on a phone](docs/screenshots/mobile-dashboard.png) | ![Ticking items off on a phone](docs/screenshots/mobile-checklist.png) |
 | Mobile: Today | Mobile: checklist |
-| ![Sign-in page](docs/screenshots/sign-in.png) | |
-| Sign-in | |
+| ![Tasks proposed from a stock count file, with their texts and the destination](docs/screenshots/import-tasks.png) | ![Sign-in page](docs/screenshots/sign-in.png) |
+| Importing tasks from a stock count | Sign-in |
 
 ## Quick start
 
@@ -179,6 +182,19 @@ The seed refuses to run on a database that already has users. **Do not use the s
 3. When every required item is done, click **Complete checklist** and add an optional note.
 4. Need a checklist that is not scheduled? *Checklists → New checklist* starts one from any template.
 
+### Tasks from a stock count
+
+1. In Stock Counter, complete the count, choose the differences to look into under *Make follow-up tasks* and save the
+   file. Bring it to your computer.
+2. Here, open *Checklists → Import tasks* and choose the file. The page shows a proposed task for each difference, for
+   example *Investigate missing stock: Espresso beans 500 g*. Nothing has been created yet.
+3. Leave out the tasks you do not need, edit the texts, and choose a new checklist or an open one.
+4. Press **Create tasks**. If you import the same file again, the tasks that are there already are shown and are not
+   created again.
+
+The file and the rules: [docs/discrepancy-tasks.md](docs/discrepancy-tasks.md). To try it, use the
+[example file](docs/examples/stock-counter-discrepancy-tasks.json).
+
 ### Practical examples
 
 | Routine | Schedule |
@@ -261,7 +277,7 @@ With `ISOLATED_MODE=true` the app opens no connection to any other server, whate
   ```
 
   The others get their passwords from that administrator under *Users*.
-- **What stays.** Everything else, also the checklists that came as tasks from other apps, with their links.
+- **What stays.** Everything else, such as importing tasks from a [stock count file](#tasks-from-a-stock-count), also the checklists that came as tasks from other apps, with their links.
 - **A typing error stops the start.** The value is `true` or `false`; anything else is refused, so that an installation
   does not connect out by mistake.
 
@@ -308,11 +324,13 @@ deadlines, and only the suite's dashboard is called from here.
 | --- | --- | --- | --- |
 | Meeting Minutes, Contract Reminder, Document Expiry Tracker, Handover Log, Business Calendar | **Tasks**, to this app | In: title, details, due date, responsible person's email, and the source's title and link. Back, when the other app asks: open, done or cancelled. | Single sign-on in both; `SUITE_TASK_URLS` in the sending app |
 | Business Calendar, Meeting Minutes | **Deadlines**, from this app | Titles, due dates and links of the checklists the person sees, also coming ones of schedules | Single sign-on in both; `SUITE_AGENDA_URLS` in the other app |
+| Stock Counter | **Follow-up tasks**, to this app as a file | The chosen discrepancies: product code, name, location, unit, expected and counted quantity, and the count's name and completion time | A version of Stock Counter that has *Make follow-up tasks*. No connection, single sign-on or setting. |
 | Business Suite | **Dashboard**, from this app | The person's counts, checklists of the day and notifications | Single sign-on |
 | Business Suite | **Bell and messages**, to this app | Number of unread notifications, and the administrators' messages | Single sign-on, `SUITE_URL` |
 | Business Suite | **Example data, export and import**, both ways | Example records; all of the app's own data as one JSON document | Single sign-on, administrator |
 
-**Files:** checklists as PDF and CSV and the history as CSV, for any program. There is no file import in the app.
+**Files:** checklists as PDF and CSV and the history as CSV, for any program. The only file that can be
+imported in the app is the [task file of Stock Counter](docs/discrepancy-tasks.md).
 
 **A decision becomes work.** The board decides that the fire extinguishers are serviced by Friday. The secretary sends the
 action item from Meeting Minutes, and Jari finds it in his *My checklists* with a link to the meeting. When he
@@ -332,7 +350,8 @@ deadline from Contract Reminder, and the checklist here is due on the last day t
   app it came from. Changing one does not change the other. Sending the same task again does not make a second checklist.
 - **When the other side is away or this app is isolated:** the sending app says that Business Checklists does not answer,
   and nothing is created. See [When something is not available](#when-something-is-not-available).
-- **Limitations:** a task becomes a new checklist with one item. It cannot be added to an existing checklist.
+- **Limitations:** a task that another app sends becomes a new checklist with one item. It cannot be added to an existing
+  checklist. Tasks from a stock count file can.
 
 How the apps of the suite work together: [app connections](https://github.com/JSP-IT/jsp-business-suite/blob/main/docs/app-connections.md).
 
@@ -402,6 +421,8 @@ categories there.
 |---|:-:|:-:|:-:|
 | See checklists assigned to them and shared checklists; tick items, add notes and comments, complete | ✓ | ✓ | ✓ |
 | Start a checklist from a template for themselves; view templates; export PDF/CSV | ✓ | ✓ | ✓ |
+| Import tasks from a stock count to a new checklist of their own or to an open one of their own | ✓ | ✓ | ✓ |
+| Import tasks to a checklist for others or to any open checklist | | ✓ | ✓ |
 | See all checklists; start checklists for others; reassign, reschedule, cancel and reopen | | ✓ | ✓ |
 | Create and change templates, schedules and categories | | ✓ | ✓ |
 | Delete checklists | | | ✓ |
@@ -601,7 +622,8 @@ business-checklists/
 
 **Data model:** a `template` has immutable `template_versions`, each with its `template_items`. `schedules` belong
 to a template. A `checklist` copies the title, description and items of the template version it was created from
-into `checklist_items`, so later template changes never rewrite history; `UNIQUE(schedule_id, occurrence_date)`
+into `checklist_items`, so later template changes never rewrite history; an imported task is added as an item of its own
+with the unique `source_id` of its file; `UNIQUE(schedule_id, occurrence_date)`
 makes generation idempotent. Checklists have `comments`; templates have an optional `category`. `users` and
 `sessions` handle sign-in; `settings` holds the organization name. Whether a checklist or item is overdue is
 computed from its due date and the server's current date, not stored.

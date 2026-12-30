@@ -248,6 +248,29 @@ describe('suite export and import', () => {
     expect(Number((sent.json() as { task: { id: string } }).task.id.replace('checklist-', ''))).toBeGreaterThan(maxId);
   });
 
+  it('keeps the source ids of imported tasks, so that a file is not imported again after a move', async () => {
+    const { t: source, ofDemo } = await filledApp();
+    const sourceId = 'stock-counter:discrepancy:3f2a9c0d5b7e4816a1c4d8e2f6079b35-12';
+    source.db.prepare('UPDATE checklist_items SET source_id = ? WHERE id = (SELECT MIN(id) FROM checklist_items WHERE checklist_id = ?)').run(sourceId, ofDemo);
+    const doc = await exportOf(source);
+    const items = doc.data.checklistItems as { sourceId?: string | null }[];
+    expect(items.map((i) => i.sourceId).filter((id) => id !== null)).toEqual([sourceId]);
+
+    const target = await sso();
+    // Two items with one id are refused; a document of an older version has no ids at all.
+    const twice = structuredClone(doc);
+    for (const i of twice.data.checklistItems as { sourceId?: string | null }[]) i.sourceId = sourceId;
+    expect((await importInto(target, twice)).statusCode).toBe(400);
+    expect((await importInto(target, doc)).statusCode).toBe(200);
+    expect(n(target, `SELECT COUNT(*) AS n FROM checklist_items WHERE source_id = '${sourceId}'`)).toBe(1);
+
+    const older = structuredClone(doc);
+    for (const i of older.data.checklistItems as { sourceId?: string | null }[]) delete i.sourceId;
+    const another = await sso();
+    expect((await importInto(another, older)).statusCode).toBe(200);
+    expect(n(another, 'SELECT COUNT(*) AS n FROM checklist_items WHERE source_id IS NOT NULL')).toBe(0);
+  });
+
   it('refuses an app with own records, with the counts that block it, and changes nothing', async () => {
     const { t: source } = await filledApp();
     const doc = await exportOf(source);

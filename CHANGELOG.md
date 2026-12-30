@@ -6,6 +6,12 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- **Tasks from a stock count**: *Checklists → Import tasks* reads the file of discrepancies that Stock Counter saves. You see
+  the proposed tasks first, choose and edit them, and pick a new checklist or an open one. A discrepancy that has been
+  imported is shown as such and is never made twice, whoever imports the file. It needs no connection between the apps.
+
 ## [0.9.0] - 2026-12-26
 
 ### Added
