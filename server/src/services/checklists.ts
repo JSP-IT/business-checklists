@@ -585,6 +585,8 @@ export interface ChecklistItem {
   doneByName: string;
   note: string;
   state: ItemState;
+  /** The app whose file the item was imported from, such as `stock-counter`, or null. */
+  sourceApp: string | null;
 }
 
 export interface Comment {
@@ -766,14 +768,14 @@ export class ChecklistService {
     const items = (
       this.db
         .prepare(
-          `SELECT id, position, title, instructions, required, done, done_at AS doneAt, done_by_name AS doneByName, note
+          `SELECT id, position, title, instructions, required, done, done_at AS doneAt, done_by_name AS doneByName, note, source_id AS sourceId
              FROM checklist_items WHERE checklist_id = ? ORDER BY position`,
         )
-        .all(id) as unknown as (Omit<ChecklistItem, 'required' | 'done' | 'state'> & { required: number; done: number })[]
-    ).map((i) => {
+        .all(id) as unknown as (Omit<ChecklistItem, 'required' | 'done' | 'state' | 'sourceApp'> & { required: number; done: number; sourceId: string | null })[]
+    ).map(({ sourceId, ...i }) => {
       const done = i.done === 1;
       const itemState: ItemState = done ? 'done' : row.status === 'completed' ? 'skipped' : state === 'overdue' ? 'overdue' : 'pending';
-      return { ...i, required: i.required === 1, done, state: itemState };
+      return { ...i, required: i.required === 1, done, state: itemState, sourceApp: sourceId?.split(':')[0] ?? null };
     });
     const comments = this.db
       .prepare('SELECT id, user_id AS userId, author_name AS authorName, body, created_at AS createdAt FROM comments WHERE checklist_id = ? ORDER BY created_at, id')
@@ -922,6 +924,104 @@ export class ChecklistService {
       completedAt: string | null;
       assigneeEmail: string | null;
     }[];
+  }
+
+  /** Which open checklists take imported tasks: see importDestinations. */
+  private destinationScope(actor: Actor): { sql: string; params: (string | number)[] } {
+    return {
+      sql: `k.status = 'open' AND k.demo = 0 AND k.suite_key IS NULL AND k.source_app IN ('', 'stock-counter')${isManager(actor) ? '' : ' AND k.assignee_id = ?'}`,
+      params: isManager(actor) ? [] : [actor.id],
+    };
+  }
+
+  /**
+   * The open checklists that the actor may add imported tasks to, by due date, at most `limit`: managers every one,
+   * employees their own, because a task on a shared checklist is work for the whole team. Example data is left out, as
+   * removing it would remove the tasks too, and so is a task of another app, which waits for that one task to be done.
+   */
+  importDestinations(actor: Actor, limit = 500): { id: number; title: string; dueDate: string; assigneeName: string | null }[] {
+    const scope = this.destinationScope(actor);
+    return this.db
+      .prepare(
+        `SELECT k.id, k.title, k.due_date AS dueDate, u.name AS assigneeName
+           FROM checklists k LEFT JOIN users u ON u.id = k.assignee_id
+          WHERE ${scope.sql} ORDER BY k.due_date, k.id LIMIT ?`,
+      )
+      .all(...scope.params, limit) as unknown as ReturnType<ChecklistService['importDestinations']>;
+  }
+
+  /**
+   * Which of the ids have been imported already, by anyone, and to which checklist. The checklist is null when the
+   * actor may not open it: they learn only that the task exists.
+   */
+  importedTasks(sourceIds: string[], actor: Actor): Map<string, { checklist: { id: number; title: string; status: ChecklistStatus } | null }> {
+    const scope = this.scope(actor);
+    const rows = this.db
+      .prepare(
+        `SELECT i.source_id AS sourceId, k.id, k.title, k.status, ${scope.sql} AS visible
+           FROM checklist_items i JOIN checklists k ON k.id = i.checklist_id
+          WHERE i.source_id IN (SELECT value FROM json_each(?))`,
+      )
+      .all(...scope.params, JSON.stringify(sourceIds)) as unknown as { sourceId: string; id: number; title: string; status: ChecklistStatus; visible: number }[];
+    return new Map(rows.map((r) => [r.sourceId, { checklist: r.visible ? { id: r.id, title: r.title, status: r.status } : null }]));
+  }
+
+  /**
+   * Adds tasks from a file as required items to a new one-off checklist or to the end of an open one, all or nothing.
+   * A task whose id has been imported before is left out and told in `alreadyImported`; when nothing is left, no
+   * checklist is made and `checklistId` is null.
+   */
+  importTasks(
+    to: { type: 'new'; title: string; dueDate: string; assigneeId: number | null } | { type: 'existing'; checklistId: number },
+    source: { app: string; title: string },
+    tasks: { sourceId: string; title: string; instructions: string }[],
+    actor: Actor,
+  ): { checklistId: number | null; created: number; alreadyImported: string[] } {
+    return transaction(this.db, () => {
+      if (to.type === 'existing') this.assertDestination(to.checklistId, actor);
+      const imported = this.importedTasks(
+        tasks.map((x) => x.sourceId),
+        actor,
+      );
+      const alreadyImported = tasks.filter((x) => imported.has(x.sourceId)).map((x) => x.sourceId);
+      const fresh = tasks.filter((x) => !imported.has(x.sourceId));
+      if (fresh.length === 0) return { checklistId: null, created: 0, alreadyImported };
+      const ts = this.now().toISOString();
+      let id: number;
+      if (to.type === 'existing') {
+        id = to.checklistId;
+        this.db.prepare('UPDATE checklists SET updated_at = ? WHERE id = ?').run(ts, id);
+      } else {
+        this.assertActiveUser(to.assigneeId);
+        const r = this.db
+          .prepare(
+            `INSERT INTO checklists (title, assignee_id, due_date, status, created_by, created_at, updated_at, source_app, source_title)
+             VALUES (?, ?, ?, 'open', ?, ?, ?, ?, ?)`,
+          )
+          .run(to.title, to.assigneeId, to.dueDate, actor.id, ts, ts, source.app, source.title);
+        id = Number(r.lastInsertRowid);
+      }
+      const { next } = this.db.prepare('SELECT COALESCE(MAX(position) + 1, 0) AS next FROM checklist_items WHERE checklist_id = ?').get(id) as { next: number };
+      const insert = this.db.prepare('INSERT INTO checklist_items (checklist_id, position, title, instructions, required, source_id) VALUES (?, ?, ?, ?, 1, ?)');
+      for (const [i, x] of fresh.entries()) insert.run(id, next + i, x.title, x.instructions, x.sourceId);
+      return { checklistId: id, created: fresh.length, alreadyImported };
+    });
+  }
+
+  private assertDestination(id: number, actor: Actor): void {
+    const row = this.visible(id, actor);
+    if (row.status !== 'open') throw new ConflictError('The checklist is no longer open', 'not_open');
+    if (!isManager(actor) && row.assigneeId !== actor.id) throw new ForbiddenError('You can add tasks only to your own checklists');
+    const scope = this.destinationScope(actor);
+    if (!this.db.prepare(`SELECT 1 FROM checklists k WHERE k.id = ? AND ${scope.sql}`).get(id, ...scope.params)) {
+      throw new ConflictError('Tasks cannot be added to this checklist', 'not_a_destination');
+    }
+  }
+
+  private assertActiveUser(id: number | null): void {
+    if (id !== null && !this.db.prepare('SELECT 1 FROM users WHERE id = ? AND disabled = 0').get(id)) {
+      throw new ConflictError('The responsible person is not an active user', 'unknown_user');
+    }
   }
 
   /** The checklist that a person created with an idempotency key, if it still exists. */

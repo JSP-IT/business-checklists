@@ -7,8 +7,8 @@ import { suiteAppName } from '../i18n/app-names.ts';
 import { useI18n } from '../i18n/index.tsx';
 import { Card, CategoryChip, DueText, EmptyState, ErrorNotice, Field, Flash, Loading, Notice, Progress, StateBadge, useFlash, useLoader } from '../components/ui.tsx';
 
-function ItemRow({ item, canWork, onChange }: { item: ChecklistItem; canWork: boolean; onChange: (patch: { done?: boolean; note?: string }) => Promise<void> }) {
-  const { t, formatTime, formatDate } = useI18n();
+function ItemRow({ item, canWork, sourceApp, onChange }: { item: ChecklistItem; canWork: boolean; sourceApp: string | null; onChange: (patch: { done?: boolean; note?: string }) => Promise<void> }) {
+  const { t, locale, formatTime, formatDate } = useI18n();
   const [editing, setEditing] = useState(false);
   const [note, setNote] = useState(item.note);
   const [busy, setBusy] = useState(false);
@@ -53,6 +53,7 @@ function ItemRow({ item, canWork, onChange }: { item: ChecklistItem; canWork: bo
           </label>
           <div id={`${checkboxId}-meta`} className="check-item__meta">
             {!item.required && <span className="tag">{t('run.optional')}</span>}
+            {sourceApp && <span className="tag">{t('run.source', { app: suiteAppName(sourceApp, locale) })}</span>}
             {item.done && item.doneAt ? (
               <span>
                 <Check size={14} aria-hidden="true" /> {t('run.doneBy', { name: item.doneByName, time: `${formatDate(item.doneAt.slice(0, 10))} ${formatTime(item.doneAt)}` })}
@@ -281,6 +282,8 @@ export function ChecklistPage() {
                   key={item.id}
                   item={item}
                   canWork={canWork}
+                  // Told on the item when the whole checklist does not come from the same app.
+                  sourceApp={item.sourceApp !== c.source?.app ? item.sourceApp : null}
                   onChange={(patch) => run(() => api.patch<ChecklistDetail>(`/api/checklists/${c.id}/items/${item.id}`, patch))}
                 />
               ))}

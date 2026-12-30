@@ -24,8 +24,7 @@ const targetLabels: Record<Lang, { title: string; detail: string }> = {
 
 /**
  * Where a task can go. Every role can start a checklist in the app (employees only for themselves), so everyone gets
- * the one target. Adding an item to an existing checklist is not offered: a checklist keeps the items it was created
- * with.
+ * the one target. An existing checklist is not offered: the sending app follows the task by its checklist.
  */
 export function suiteTaskTargets(lang: Lang): TaskTarget[] {
   return [{ id: NEW_TARGET, ...targetLabels[lang] }];
