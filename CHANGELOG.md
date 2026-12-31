@@ -12,6 +12,11 @@ All notable changes to this project are documented in this file. The format is b
   the proposed tasks first, choose and edit them, and pick a new checklist or an open one. A discrepancy that has been
   imported is shown as such and is never made twice, whoever imports the file. It needs no connection between the apps.
 
+### Changed
+
+- A task from the coming Customer Management, Project Management or Invoicing tells the app by its name in the language
+  of the page, also in the PDF.
+
 ## [0.9.0] - 2026-12-26
 
 ### Added
