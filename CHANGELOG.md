@@ -6,6 +6,11 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Fixed
+
+- When a change is refused, for example because someone else has just completed the checklist, the reason is told in the
+  person's language. Before, it was always in English.
+
 ## [0.10.0] - 2027-01-01
 
 ### Added
