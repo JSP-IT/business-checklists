@@ -40,6 +40,19 @@ function taskFile(text) {
   return { name: 'tasks.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) };
 }
 
+/** The example file of docs/corrective-actions.md, with Finnish texts for the Finnish set. */
+function actionFile(lang) {
+  const file = JSON.parse(readFileSync(new URL('../docs/examples/security-audit-toolkit-corrective-actions.json', import.meta.url), 'utf8'));
+  if (lang === 'fi') {
+    const [first, second] = file.actions;
+    Object.assign(first, { title: 'Ota kaksivaiheinen kirjautuminen käyttöön etäyhteyksissä', instructions: 'Ota se käyttöön VPN-palvelussa jokaiselle tunnukselle.\nKokeile ensin yhdellä henkilöllä.' });
+    first.risk.title = 'Etäyhteydestä puuttuu kaksivaiheinen kirjautuminen';
+    second.title = 'Kirjaa ylös, kenellä on avain palvelinhuoneeseen';
+    second.risk.title = 'Palvelinhuoneen avaimista ei ole luetteloa';
+  }
+  return { name: 'corrective-actions.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) };
+}
+
 for (const { lang, base } of sets) await takeSet(lang, base);
 
 async function takeSet(lang, base) {
@@ -136,6 +149,10 @@ async function takeSet(lang, base) {
     await page.locator('input[type=file]').setInputFiles(taskFile(text));
     await page.locator('.editor-item').first().waitFor();
     await shot(page, 'import-tasks', null);
+    await page.goto(`${base}/checklists/import`);
+    await page.locator('input[type=file]').setInputFiles(actionFile(lang));
+    await page.locator('.editor-item').first().waitFor();
+    await shot(page, 'import-corrective-actions', null);
     await page.setViewportSize({ width: 1440, height: 900 });
     await shot(page, 'history', '/history');
     await shot(page, 'templates', '/templates');
