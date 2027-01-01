@@ -1,9 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { I18nProvider, translate } from '../src/i18n/index.tsx';
-import { CategoryChip, Field, Progress, StateBadge } from '../src/components/ui.tsx';
+import { ApiError } from '../src/api/client.ts';
+import { I18nProvider, translate, type Translate } from '../src/i18n/index.tsx';
+import { CategoryChip, errorMessage, Field, Progress, StateBadge } from '../src/components/ui.tsx';
 import { describeSchedule } from '../src/components/schedule.ts';
 import type { ScheduleInput } from '../src/api/types.ts';
+
+describe('a refused change', () => {
+  it('is told in the language of the person, and in the words of the server when the reason is new', () => {
+    const fi: Translate = (key, vars) => translate('fi', key, vars);
+    expect(errorMessage(new ApiError(409, 'not_open', 'The checklist is no longer open'), fi)).toBe('Tarkistuslista ei ole enää avoinna. Lataa sivu uudelleen.');
+    expect(errorMessage(new ApiError(409, 'something_new', 'Something new'), fi)).toBe('Something new');
+  });
+});
 
 describe('status indicators', () => {
   it('show text, not only colour', () => {

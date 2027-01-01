@@ -3,7 +3,14 @@ import { Link } from 'react-router';
 import { AlertTriangle, CheckCircle2, Circle, UserRound, XCircle } from 'lucide-react';
 import { ApiError } from '../api/client.ts';
 import type { CategoryColor, ChecklistState, ChecklistSummary, ItemState } from '../api/types.ts';
+import { en } from '../i18n/en.ts';
 import { useI18n, type Translate } from '../i18n/index.tsx';
+
+/** Why the server refused a change, in the person's language; the server's own words when the reason is not known here. */
+function conflictMessage(err: ApiError, t: Translate): string {
+  const key = `conflict.${err.code}`;
+  return key in en ? t(key as keyof typeof en) : err.message;
+}
 
 export function errorMessage(err: unknown, t: Translate): string {
   if (err instanceof ApiError) {
@@ -11,7 +18,7 @@ export function errorMessage(err: unknown, t: Translate): string {
     if (err.status === 403) return t('common.forbidden');
     if (err.status === 404) return t('common.notFound');
     if (err.status === 400 && err.issues.length) return t('common.fixErrors');
-    if (err.status === 409) return err.message;
+    if (err.status === 409) return conflictMessage(err, t);
   }
   return t('common.error');
 }
