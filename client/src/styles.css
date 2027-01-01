@@ -833,6 +833,8 @@ fieldset:disabled textarea {
 
 .field {
   display: grid;
+  /* Beside a taller field, such as one with a hint, the control keeps its height. */
+  align-content: start;
   gap: 6px;
   margin-bottom: 14px;
   min-width: 0;
@@ -1950,6 +1952,10 @@ input.check-item__box {
   background: var(--surface-2);
   border-radius: 0 6px 6px 0;
   white-space: pre-line;
+}
+.check-item__source {
+  margin: 6px 0 0;
+  font-size: 0.92rem;
 }
 .check-item__note {
   margin: 6px 0 0;

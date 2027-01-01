@@ -587,6 +587,8 @@ export interface ChecklistItem {
   state: ItemState;
   /** The app whose file the item was imported from, such as `stock-counter`, or null. */
   sourceApp: string | null;
+  /** An http or https address in that app, such as the risk of a corrective action, or null. */
+  sourceUrl: string | null;
 }
 
 export interface Comment {
@@ -630,6 +632,9 @@ export interface ChecklistFilter {
   page?: number;
   pageSize?: number;
 }
+
+/** The address when it can be a link: only http and https addresses are. */
+const linkOrNull = (url: string) => (/^https?:\/\//i.test(url) ? url : null);
 
 const SUMMARY_SQL = `
   SELECT k.id, k.title, k.category_id AS categoryId, c.name AS categoryName, c.color AS categoryColor,
@@ -768,20 +773,20 @@ export class ChecklistService {
     const items = (
       this.db
         .prepare(
-          `SELECT id, position, title, instructions, required, done, done_at AS doneAt, done_by_name AS doneByName, note, source_id AS sourceId
+          `SELECT id, position, title, instructions, required, done, done_at AS doneAt, done_by_name AS doneByName, note, source_id AS sourceId, source_url AS sourceUrl
              FROM checklist_items WHERE checklist_id = ? ORDER BY position`,
         )
-        .all(id) as unknown as (Omit<ChecklistItem, 'required' | 'done' | 'state' | 'sourceApp'> & { required: number; done: number; sourceId: string | null })[]
-    ).map(({ sourceId, ...i }) => {
+        .all(id) as unknown as (Omit<ChecklistItem, 'required' | 'done' | 'state' | 'sourceApp' | 'sourceUrl'> & { required: number; done: number; sourceId: string | null; sourceUrl: string })[]
+    ).map(({ sourceId, sourceUrl: itemUrl, ...i }) => {
       const done = i.done === 1;
       const itemState: ItemState = done ? 'done' : row.status === 'completed' ? 'skipped' : state === 'overdue' ? 'overdue' : 'pending';
-      return { ...i, required: i.required === 1, done, state: itemState, sourceApp: sourceId?.split(':')[0] ?? null };
+      return { ...i, required: i.required === 1, done, state: itemState, sourceApp: sourceId?.split(':')[0] ?? null, sourceUrl: linkOrNull(itemUrl) };
     });
     const comments = this.db
       .prepare('SELECT id, user_id AS userId, author_name AS authorName, body, created_at AS createdAt FROM comments WHERE checklist_id = ? ORDER BY created_at, id')
       .all(id) as unknown as Comment[];
     const source: ChecklistSource | null = sourceApp
-      ? { app: sourceApp, appName: suiteAppName(sourceApp, 'en'), title: sourceTitle, url: /^https?:\/\//i.test(sourceUrl) ? sourceUrl : null }
+      ? { app: sourceApp, appName: suiteAppName(sourceApp, 'en'), title: sourceTitle, url: linkOrNull(sourceUrl) }
       : null;
     return {
       ...row,
@@ -929,7 +934,7 @@ export class ChecklistService {
   /** Which open checklists take imported tasks: see importDestinations. */
   private destinationScope(actor: Actor): { sql: string; params: (string | number)[] } {
     return {
-      sql: `k.status = 'open' AND k.demo = 0 AND k.suite_key IS NULL AND k.source_app IN ('', 'stock-counter')${isManager(actor) ? '' : ' AND k.assignee_id = ?'}`,
+      sql: `k.status = 'open' AND k.demo = 0 AND k.suite_key IS NULL AND k.source_app IN ('', 'stock-counter', 'security-audit-toolkit')${isManager(actor) ? '' : ' AND k.assignee_id = ?'}`,
       params: isManager(actor) ? [] : [actor.id],
     };
   }
@@ -974,7 +979,7 @@ export class ChecklistService {
   importTasks(
     to: { type: 'new'; title: string; dueDate: string; assigneeId: number | null } | { type: 'existing'; checklistId: number },
     source: { app: string; title: string },
-    tasks: { sourceId: string; title: string; instructions: string }[],
+    tasks: { sourceId: string; title: string; instructions: string; sourceUrl: string }[],
     actor: Actor,
   ): { checklistId: number | null; created: number; alreadyImported: string[] } {
     return transaction(this.db, () => {
@@ -1002,8 +1007,8 @@ export class ChecklistService {
         id = Number(r.lastInsertRowid);
       }
       const { next } = this.db.prepare('SELECT COALESCE(MAX(position) + 1, 0) AS next FROM checklist_items WHERE checklist_id = ?').get(id) as { next: number };
-      const insert = this.db.prepare('INSERT INTO checklist_items (checklist_id, position, title, instructions, required, source_id) VALUES (?, ?, ?, ?, 1, ?)');
-      for (const [i, x] of fresh.entries()) insert.run(id, next + i, x.title, x.instructions, x.sourceId);
+      const insert = this.db.prepare('INSERT INTO checklist_items (checklist_id, position, title, instructions, required, source_id, source_url) VALUES (?, ?, ?, ?, 1, ?, ?)');
+      for (const [i, x] of fresh.entries()) insert.run(id, next + i, x.title, x.instructions, x.sourceId, x.sourceUrl);
       return { checklistId: id, created: fresh.length, alreadyImported };
     });
   }

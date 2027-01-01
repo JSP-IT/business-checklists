@@ -253,24 +253,30 @@ describe('suite export and import', () => {
   it('keeps the source ids of imported tasks, so that a file is not imported again after a move', async () => {
     const { t: source, ofDemo } = await filledApp();
     const sourceId = 'stock-counter:discrepancy:3f2a9c0d5b7e4816a1c4d8e2f6079b35-12';
-    source.db.prepare('UPDATE checklist_items SET source_id = ? WHERE id = (SELECT MIN(id) FROM checklist_items WHERE checklist_id = ?)').run(sourceId, ofDemo);
+    source.db.prepare('UPDATE checklist_items SET source_id = ?, source_url = ? WHERE id = (SELECT MIN(id) FROM checklist_items WHERE checklist_id = ?)').run(sourceId, 'https://audit.old.example/risks/12', ofDemo);
     const doc = await exportOf(source);
-    const items = doc.data.checklistItems as { sourceId?: string | null }[];
-    expect(items.map((i) => i.sourceId).filter((id) => id !== null)).toEqual([sourceId]);
+    const items = doc.data.checklistItems as { sourceId?: string | null; sourceUrl?: string }[];
+    expect(items.filter((i) => i.sourceId !== null || i.sourceUrl !== '').map((i) => [i.sourceId, i.sourceUrl])).toEqual([[sourceId, 'https://audit.old.example/risks/12']]);
 
     const target = await sso();
     // Two items with one id are refused; a document of an older version has no ids at all.
     const twice = structuredClone(doc);
     for (const i of twice.data.checklistItems as { sourceId?: string | null }[]) i.sourceId = sourceId;
     expect((await importInto(target, twice)).statusCode).toBe(400);
-    expect((await importInto(target, doc)).statusCode).toBe(200);
-    expect(n(target, `SELECT COUNT(*) AS n FROM checklist_items WHERE source_id = '${sourceId}'`)).toBe(1);
+    const script = structuredClone(doc);
+    (script.data.checklistItems as { sourceUrl?: string }[])[0]!.sourceUrl = 'javascript:alert(1)';
+    expect((await importInto(target, script)).statusCode).toBe(400);
+    expect((await importInto(target, doc, { urlRewrites: [{ from: 'https://audit.old.example/', to: 'https://audit.new.example/' }] })).statusCode).toBe(200);
+    expect(target.db.prepare('SELECT source_url AS url FROM checklist_items WHERE source_id = ?').all(sourceId)).toEqual([{ url: 'https://audit.new.example/risks/12' }]);
 
     const older = structuredClone(doc);
-    for (const i of older.data.checklistItems as { sourceId?: string | null }[]) delete i.sourceId;
+    for (const i of older.data.checklistItems as { sourceId?: string | null; sourceUrl?: string }[]) {
+      delete i.sourceId;
+      delete i.sourceUrl;
+    }
     const another = await sso();
     expect((await importInto(another, older)).statusCode).toBe(200);
-    expect(n(another, 'SELECT COUNT(*) AS n FROM checklist_items WHERE source_id IS NOT NULL')).toBe(0);
+    expect(n(another, 'SELECT COUNT(*) AS n FROM checklist_items WHERE source_id IS NOT NULL OR source_url <> \'\'')).toBe(0);
   });
 
   it('refuses an app with own records, with the counts that block it, and changes nothing', async () => {

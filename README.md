@@ -61,6 +61,9 @@ Everything runs on your own server with a single SQLite file. No external AI ser
 - **Follow-up of stock counts**: import the discrepancies that
   [Stock Counter](https://github.com/JSP-IT/stock-counter) saved in a file. See the proposed tasks first, edit them and
   choose a new or an open checklist. The same discrepancy never becomes a task twice.
+- **Follow-up of security reviews**: import the corrective actions of
+  [Security Audit Toolkit](https://github.com/JSP-IT/security-audit-toolkit) from a file in the same way. Each task tells the
+  severity and the risk, and has a link that opens the risk.
 - **Overdue tracking**: open checklists past their due date are shown as **overdue** on the Today view and in the
   lists.
 - **History**: completed checklists with search and filters by category, template, person and date range.
@@ -195,6 +198,20 @@ The seed refuses to run on a database that already has users. **Do not use the s
 The file and the rules: [docs/discrepancy-tasks.md](docs/discrepancy-tasks.md). To try it, use the
 [example file](docs/examples/stock-counter-discrepancy-tasks.json).
 
+### Tasks from a security review
+
+1. Bring the file of corrective actions that Security Audit Toolkit saved to your computer.
+2. Here, open *Checklists → Import tasks* and choose the file. The page shows a proposed task for each action, with its
+   severity, risk and due date. Nothing has been created yet.
+3. Leave out the tasks you do not need, edit the texts, and choose a new checklist, its due date and who is responsible, or
+   an open checklist. The earliest due date of the chosen actions is proposed.
+4. Press **Create tasks**. On the checklist each task has a link that opens the risk, if the file has its address.
+5. When a task is done here, mark the action done in Security Audit Toolkit too: nothing is sent back.
+
+An action that is here already is shown and not created again, also when it comes in a newer file. The file and the rules:
+[docs/corrective-actions.md](docs/corrective-actions.md). To try it, use the
+[example file](docs/examples/security-audit-toolkit-corrective-actions.json).
+
 ### Practical examples
 
 | Routine | Schedule |
@@ -277,7 +294,7 @@ With `ISOLATED_MODE=true` the app opens no connection to any other server, whate
   ```
 
   The others get their passwords from that administrator under *Users*.
-- **What stays.** Everything else, such as importing tasks from a [stock count file](#tasks-from-a-stock-count), also the checklists that came as tasks from other apps, with their links.
+- **What stays.** Everything else, such as importing tasks from the file of a [stock count](#tasks-from-a-stock-count) or a [security review](#tasks-from-a-security-review), also the checklists that came as tasks from other apps, with their links.
 - **A typing error stops the start.** The value is `true` or `false`; anything else is refused, so that an installation
   does not connect out by mistake.
 
@@ -325,12 +342,14 @@ deadlines, and only the suite's dashboard is called from here.
 | Meeting Minutes, Contract Reminder, Document Expiry Tracker, Handover Log, Business Calendar | **Tasks**, to this app | In: title, details, due date, responsible person's email, and the source's title and link. Back, when the other app asks: open, done or cancelled. | Single sign-on in both; `SUITE_TASK_URLS` in the sending app |
 | Business Calendar, Meeting Minutes | **Deadlines**, from this app | Titles, due dates and links of the checklists the person sees, also coming ones of schedules | Single sign-on in both; `SUITE_AGENDA_URLS` in the other app |
 | Stock Counter | **Follow-up tasks**, to this app as a file | The chosen discrepancies: product code, name, location, unit, expected and counted quantity, and the count's name and completion time | A version of Stock Counter that has *Make follow-up tasks*. No connection, single sign-on or setting. |
+| Security Audit Toolkit | **Corrective actions**, to this app as a file | The actions: title, instructions, due date, severity, the risk's number and title, and a link to it. Nothing goes back: a person marks the action done there. | A version of Security Audit Toolkit that saves the [file](docs/corrective-actions.md). No connection, single sign-on or setting. |
 | Business Suite | **Dashboard**, from this app | The person's counts, checklists of the day and notifications | Single sign-on |
 | Business Suite | **Bell and messages**, to this app | Number of unread notifications, and the administrators' messages | Single sign-on, `SUITE_URL` |
 | Business Suite | **Example data, export and import**, both ways | Example records; all of the app's own data as one JSON document | Single sign-on, administrator |
 
-**Files:** checklists as PDF and CSV and the history as CSV, for any program. The only file that can be
-imported in the app is the [task file of Stock Counter](docs/discrepancy-tasks.md).
+**Files:** checklists as PDF and CSV and the history as CSV, for any program. Two files can be imported in
+the app: the [task file of Stock Counter](docs/discrepancy-tasks.md) and the
+[corrective action file of Security Audit Toolkit](docs/corrective-actions.md).
 
 **A decision becomes work.** The board decides that the fire extinguishers are serviced by Friday. The secretary sends the
 action item from Meeting Minutes, and Jari finds it in his *My checklists* with a link to the meeting. When he
@@ -421,7 +440,7 @@ categories there.
 |---|:-:|:-:|:-:|
 | See checklists assigned to them and shared checklists; tick items, add notes and comments, complete | ✓ | ✓ | ✓ |
 | Start a checklist from a template for themselves; view templates; export PDF/CSV | ✓ | ✓ | ✓ |
-| Import tasks from a stock count to a new checklist of their own or to an open one of their own | ✓ | ✓ | ✓ |
+| Import tasks from a file to a new checklist of their own or to an open one of their own | ✓ | ✓ | ✓ |
 | Import tasks to a checklist for others or to any open checklist | | ✓ | ✓ |
 | See all checklists; start checklists for others; reassign, reschedule, cancel and reopen | | ✓ | ✓ |
 | Create and change templates, schedules and categories | | ✓ | ✓ |

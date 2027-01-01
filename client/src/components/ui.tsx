@@ -98,6 +98,21 @@ export function Loading() {
   );
 }
 
+/**
+ * A link that opens another app in a new tab. The address comes from that app, so only http and https addresses become
+ * links; without one only the text is shown.
+ */
+export function NewTabLink({ url, children }: { url: string | null; children: ReactNode }) {
+  const { t } = useI18n();
+  if (!url || !/^https?:\/\//i.test(url)) return <>{children}</>;
+  return (
+    <a href={url} target="_blank" rel="noopener noreferrer">
+      {children}
+      <span className="visually-hidden"> {t('run.sourceNewTab')}</span>
+    </a>
+  );
+}
+
 export function Notice({ kind = 'info', children }: { kind?: 'info' | 'error' | 'success' | 'warning'; children: ReactNode }) {
   return (
     <div className={`notice notice--${kind}`} role={kind === 'error' ? 'alert' : 'status'}>

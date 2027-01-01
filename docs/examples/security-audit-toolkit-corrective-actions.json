@@ -1,0 +1,26 @@
+{
+  "format": "business-suite/corrective-actions",
+  "version": 1,
+  "source": "security-audit-toolkit",
+  "exportedAt": "2027-01-01T10:00:00Z",
+  "actions": [
+    {
+      "id": "7c1f0a52-3d0b-4f6e-9a57-2b8f4c6d1e90",
+      "title": "Require two-step sign-in for remote access",
+      "instructions": "Turn on two-step sign-in in the VPN service for every account.\nTest it with one person first.",
+      "dueOn": "2027-02-01",
+      "severity": "critical",
+      "risk": { "number": 12, "title": "Remote access lacks two-step sign-in" },
+      "url": "https://audit.example.com/o/1/risks/12"
+    },
+    {
+      "id": "e48b6d13-90a4-4c27-8f3e-5a1d7b2c0f64",
+      "title": "Write down who may open the server room",
+      "instructions": "",
+      "dueOn": null,
+      "severity": "low",
+      "risk": { "number": 15, "title": "Keys to the server room are not listed" },
+      "url": null
+    }
+  ]
+}

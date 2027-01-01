@@ -55,7 +55,7 @@ describe('names of the apps', () => {
   });
 
   it('cover every app of the suite, the same on the server', () => {
-    expect(names).toHaveLength(21);
+    expect(names).toHaveLength(22);
     for (const n of names) {
       expect(n.en).toMatch(/^[A-Z]/);
       expect(n.fi).toMatch(/^[A-Z]/);

@@ -458,7 +458,48 @@ Errors with `400`: `unsupported_format` (another kind of file), `unsupported_ver
 `invalid_file` (`message` tells the field), `unknown_task` (a chosen task is not in the file) and `validation`. With `409`:
 `not_open`, `not_a_destination` and `unknown_user`. With `413`: the body is too large.
 
-An item of `GET /api/checklists/:id` has `sourceApp`: `stock-counter` for an imported one, otherwise `null`.
+An item of `GET /api/checklists/:id` has `sourceApp`: `stock-counter` or `security-audit-toolkit` for an imported one,
+otherwise `null`. Its `sourceUrl` is the address that opens the risk of a corrective action, or `null`.
+
+## Tasks from corrective actions
+
+These import the corrective actions of Security Audit Toolkit. The file is defined in
+[corrective-actions.md](corrective-actions.md). Everything that is not told here is as in
+[Tasks from a stock count](#tasks-from-a-stock-count): the roles, the limits of the body, `imported`, `destinations`, the
+body and the answer of the import, and the errors.
+
+| Method | Path | Role | Description |
+|---|---|---|---|
+| POST | `/api/corrective-actions/preview` | employee | `{ file, lang? }`: what the file proposes. Creates nothing. |
+| POST | `/api/corrective-actions/import` | employee | `{ file, destination, tasks }`: creates the chosen tasks, all or none. |
+
+The preview answers:
+
+```json
+{
+  "exportedAt": "2027-01-01T10:00:00.000Z",
+  "checklistTitle": "Corrective actions of a security review",
+  "tasks": [
+    {
+      "sourceId": "security-audit-toolkit:action:7c1f0a52-3d0b-4f6e-9a57-2b8f4c6d1e90",
+      "severity": "critical",
+      "risk": { "number": 12, "title": "Remote access lacks two-step sign-in" },
+      "dueOn": "2027-02-01",
+      "url": "https://audit.example.com/o/1/risks/12",
+      "title": "Require two-step sign-in for remote access",
+      "instructions": "Turn on two-step sign-in …\n\nSeverity: critical\nRisk R-12: Remote access lacks two-step sign-in\nDue: 1 Feb 2027",
+      "shortened": false,
+      "imported": null
+    }
+  ],
+  "destinations": []
+}
+```
+
+- `dueOn` and `url` are `null` as in the file. `shortened` is `true` when the instructions of the file did not fit.
+- The import takes the link of each task from `file`, so `tasks` has only `sourceId`, `title` and `instructions`.
+- `400` with `invalid_actions` means that something in the file is wrong. `message` is a sentence about the first problem, in
+  the language `lang` of the preview, otherwise in the user's.
 
 ## Business Suite export and import
 
@@ -512,7 +553,7 @@ header.
 | `templateItems` | `id`, `versionId`, `position`, `title`, `instructions`, `required` |
 | `schedules` | `id`, `templateId`, `frequency`, `interval`, `weekdays` (1 = Monday), `monthDay`, `month`, `startDate`, `endDate`, `dueOffsetDays`, `assignee`, `active`, `lastGeneratedOn`, `createdAt`, `updatedAt` |
 | `checklists` | `id`, `templateId`, `templateVersion`, `scheduleId`, `occurrenceDate`, `title`, `description`, `categoryId`, `assignee`, `dueDate`, `status`, `completionNote`, `completedAt`, `completedBy`, `completedByName`, `createdBy`, `createdAt`, `updatedAt`, `sourceApp`, `sourceTitle`, `sourceUrl`, `suiteKey` (a task's `Idempotency-Key`) |
-| `checklistItems` | `id`, `checklistId`, `position`, `title`, `instructions`, `required`, `done`, `doneAt`, `doneBy`, `doneByName`, `note`, `sourceId` (of an [imported task](discrepancy-tasks.md), otherwise `null`; missing in the exports of older versions) |
+| `checklistItems` | `id`, `checklistId`, `position`, `title`, `instructions`, `required`, `done`, `doneAt`, `doneBy`, `doneByName`, `note`, `sourceId` (of an [imported task](discrepancy-tasks.md), otherwise `null`; missing in the exports of older versions), `sourceUrl` (of a [corrective action](corrective-actions.md)'s risk, otherwise `""`; missing in the exports of older versions) |
 | `comments` | `id`, `checklistId`, `user`, `authorName`, `body`, `createdAt` |
 
 - Demo data is never exported. Real records are exported as `DELETE /api/suite/demo` would leave them: a reference
@@ -563,8 +604,8 @@ the company name and demo data do not count. `blocking` gives the counts of the 
   single sign-on subject; their first single sign-on links them by their verified email address and gives them their
   role.
 - Records keep their ids; new records get ids after them. The company name is replaced by the imported one.
-- `urlRewrites` change the start of a checklist's source address (`sourceUrl`): a leading `from` is replaced with
-  `to`, the longest `from` first. Other text is left alone.
+- `urlRewrites` change the start of the source address (`sourceUrl`) of a checklist or an item: a leading `from`
+  is replaced with `to`, the longest `from` first. Other text is left alone.
 - The import sends nothing: the app has no email, reminders or webhooks.
 
 Response `200`:
