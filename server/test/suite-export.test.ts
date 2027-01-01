@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ADMIN, makeApp, setupAdmin, userClient, type TestApp } from './helpers.ts';
 import { person, startProvider, type FakeProvider } from './oidc-provider.ts';
@@ -5,6 +6,7 @@ import { loadConfig, type Config } from '../src/config.ts';
 import { hasPassword } from '../src/auth/password.ts';
 
 const CLIENT_ID = 'business-checklists';
+const { version: APP_VERSION } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
 const TODAY = '2026-06-10';
 const FORMAT = 'business-checklists-suite-export';
 
@@ -151,7 +153,7 @@ describe('suite export and import', () => {
     const { t: source, ofDemo, demoCategory } = await filledApp();
     const doc = await exportOf(source);
 
-    expect(doc).toMatchObject({ contract: 1, app: CLIENT_ID, format: FORMAT, formatVersion: 1, appVersion: '0.9.0' });
+    expect(doc).toMatchObject({ contract: 1, app: CLIENT_ID, format: FORMAT, formatVersion: 1, appVersion: APP_VERSION });
     expect(Date.parse(doc.exportedAt)).toBe(source.clock.now.getTime());
     expect(doc.counts).toEqual({ categories: 2, templates: 2, schedules: 2, checklists: 5, comments: 2 });
     expect(doc.data.settings).toEqual({ organizationName: ADMIN.organizationName });
