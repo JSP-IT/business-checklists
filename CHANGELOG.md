@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.10.1] - 2027-01-01
+
 ### Fixed
 
 - When a change is refused, for example because someone else has just completed the checklist, the reason is told in the
@@ -249,7 +251,8 @@ First release.
 - SQLite storage with automatic migrations, Finnish and English sample data (`npm run seed`), Docker image and
   Compose example.
 
-[Unreleased]: https://github.com/JSP-IT/business-checklists/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/JSP-IT/business-checklists/compare/v0.10.1...HEAD
+[0.10.1]: https://github.com/JSP-IT/business-checklists/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/JSP-IT/business-checklists/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/JSP-IT/business-checklists/compare/v0.8.3...v0.9.0
 [0.8.3]: https://github.com/JSP-IT/business-checklists/compare/v0.8.2...v0.8.3
