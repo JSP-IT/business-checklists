@@ -833,6 +833,8 @@ fieldset:disabled textarea {
 
 .field {
   display: grid;
+  /* Beside a taller field, such as one with a hint, the control keeps its height. */
+  align-content: start;
   gap: 6px;
   margin-bottom: 14px;
   min-width: 0;
