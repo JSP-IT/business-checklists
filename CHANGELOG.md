@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.10.0] - 2027-01-01
+
 ### Added
 
 - **Tasks from a stock count**: *Checklists → Import tasks* reads the file of discrepancies that Stock Counter saves. You see
@@ -14,7 +16,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Changed
 
-- A task from the coming Customer Management, Project Management or Invoicing tells the app by its name in the language
+- A task from Customer Management, Project Management or Invoicing tells the app by its name in the language
   of the page, also in the PDF.
 
 ## [0.9.0] - 2026-12-26
@@ -242,7 +244,8 @@ First release.
 - SQLite storage with automatic migrations, Finnish and English sample data (`npm run seed`), Docker image and
   Compose example.
 
-[Unreleased]: https://github.com/JSP-IT/business-checklists/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/JSP-IT/business-checklists/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/JSP-IT/business-checklists/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/JSP-IT/business-checklists/compare/v0.8.3...v0.9.0
 [0.8.3]: https://github.com/JSP-IT/business-checklists/compare/v0.8.2...v0.8.3
 [0.8.2]: https://github.com/JSP-IT/business-checklists/compare/v0.8.1...v0.8.2
