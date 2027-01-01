@@ -227,17 +227,17 @@ export const itemBody = z
 export const noteBody = z.object({ note: text(2000).default('') });
 export const commentBody = z.object({ body: requiredText(4000) });
 
-/** The most tasks in one discrepancy file. */
+/** The most tasks in one file of tasks. */
 export const MAX_IMPORT_TASKS = 200;
 
-/** Body of the preview of a discrepancy file. The file itself is checked by parseDiscrepancyFile. */
-export const discrepancyPreviewBody = z.object({ file: z.unknown(), lang: locale.optional() });
+/** Body of the preview of a file of tasks. The file itself is checked by parseDiscrepancyFile or parseActionFile. */
+export const taskFilePreviewBody = z.object({ file: z.unknown(), lang: locale.optional() });
 
 /**
- * Body of the import of a discrepancy file: the same file, the tasks chosen from it with their edited texts, and the
+ * Body of the import of a file of tasks: the same file, the tasks chosen from it with their edited texts, and the
  * destination, a new checklist or an open one.
  */
-export const discrepancyImportBody = z.object({
+export const taskFileImportBody = z.object({
   file: z.unknown(),
   destination: z.discriminatedUnion('type', [
     z.object({ type: z.literal('new'), title: requiredText(200), dueDate: isoDate, assigneeId: id.nullable().default(null) }),
@@ -256,7 +256,7 @@ export const exportQuery = z.object({ lang: locale.optional() });
 export const SUITE_TOKEN = /^[A-Za-z0-9_.:-]{1,80}$/;
 
 /** An absolute http or https address of at most `max` characters, without spaces or control characters. */
-const httpUrl = (max: number) =>
+export const httpUrl = (max: number) =>
   z
     .string()
     .trim()

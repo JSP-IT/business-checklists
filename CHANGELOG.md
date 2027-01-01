@@ -6,6 +6,13 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- **Tasks from a security review**: *Checklists → Import tasks* also reads a file of corrective actions from Security Audit
+  Toolkit. Each proposed task tells the severity, the risk and the due date and has a link that opens the risk. An action
+  that has been imported is not made again from a newer file. Nothing is sent back: when the task is done, mark the action
+  done in Security Audit Toolkit.
+
 ## [0.10.1] - 2027-01-01
 
 ### Fixed

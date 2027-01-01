@@ -1,7 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import type { AppContext } from '../http.ts';
-import { HttpError, parse, requireUser } from '../http.ts';
-import { isManager } from '../services/checklists.ts';
+import { parse, requireUser } from '../http.ts';
 import {
   IMPORT_BODY_LIMIT,
   kindOf,
@@ -12,14 +11,15 @@ import {
   quantityText,
   SOURCE_APP,
 } from '../services/discrepancy-tasks.ts';
-import { discrepancyImportBody, discrepancyPreviewBody } from '../validation.ts';
+import { taskFileImportBody, taskFilePreviewBody } from '../validation.ts';
+import { importChosenTasks } from './import-chosen.ts';
 
 /** Follow-up tasks from a file of stock count discrepancies: a preview that changes nothing, and the import. */
 export async function registerDiscrepancyTaskRoutes(app: FastifyInstance, ctx: AppContext): Promise<void> {
   // The body has the file inside, so its limit is a little more than the file's.
   app.post('/api/discrepancy-tasks/preview', { bodyLimit: MAX_FILE_BYTES + 1024 }, async (req) => {
     const user = requireUser(req);
-    const body = parse(discrepancyPreviewBody, req.body);
+    const body = parse(taskFilePreviewBody, req.body);
     const lang = body.lang ?? user.locale;
     const file = parseDiscrepancyFile(body.file);
     const imported = ctx.checklists.importedTasks(
@@ -46,18 +46,9 @@ export async function registerDiscrepancyTaskRoutes(app: FastifyInstance, ctx: A
   /** Creates the chosen tasks. 201 when something was created, 200 when every one had been imported already. */
   app.post('/api/discrepancy-tasks/import', { bodyLimit: IMPORT_BODY_LIMIT }, async (req, reply) => {
     const user = requireUser(req);
-    const body = parse(discrepancyImportBody, req.body);
+    const body = parse(taskFileImportBody, req.body);
     const file = parseDiscrepancyFile(body.file);
-    const known = new Set(file.tasks.map((d) => d.sourceId));
-    if (body.tasks.some((task) => !known.has(task.sourceId))) throw new HttpError(400, 'A chosen task is not in the file', 'unknown_task');
-    const to = body.destination;
-    const result = ctx.checklists.importTasks(
-      // Employees start checklists only for themselves, as in "Start a checklist".
-      to.type === 'new' ? { ...to, assigneeId: isManager(user) ? to.assigneeId : user.id } : to,
-      { app: SOURCE_APP, title: file.count.name },
-      body.tasks,
-      user,
-    );
+    const result = importChosenTasks(ctx, user, body, { app: SOURCE_APP, title: file.count.name }, new Map(file.tasks.map((d) => [d.sourceId, ''])));
     return reply.status(result.created > 0 ? 201 : 200).send(result);
   });
 }

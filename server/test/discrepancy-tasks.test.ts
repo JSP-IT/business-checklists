@@ -317,7 +317,7 @@ describe('the database migration', () => {
       old.close();
 
       const db = openDatabase(path);
-      expect(db.prepare('SELECT * FROM checklist_items ORDER BY id').all()).toEqual(before.map((r) => ({ ...r, source_id: null })));
+      expect(db.prepare('SELECT * FROM checklist_items ORDER BY id').all()).toEqual(before.map((r) => ({ ...r, source_id: null, source_url: '' })));
       const add = (id: string | null) => db.prepare("INSERT INTO checklist_items (checklist_id, position, title, source_id) VALUES (1, 2, 'New', ?)").run(id);
       add(null);
       add(FIRST);

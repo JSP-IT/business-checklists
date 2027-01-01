@@ -152,6 +152,7 @@ const ROWS = {
     note: str(2000),
     // Not in the documents of versions before the import of tasks from a file.
     sourceId: z.string().regex(SUITE_TOKEN).nullable().default(null),
+    sourceUrl: z.string().refine(isLinkOrEmpty, 'Expected an http or https address').default(''),
   }),
   comments: z.object({
     id: rowId,
@@ -287,6 +288,7 @@ const TABLES: { key: TableKey; table: string; fields: Field[] }[] = [
       { col: 'done_by_name', key: 'doneByName' },
       { col: 'note', key: 'note' },
       { col: 'source_id', key: 'sourceId' },
+      { col: 'source_url', key: 'sourceUrl' },
     ],
   },
   {
@@ -308,7 +310,10 @@ const COUNTED = ['categories', 'templates', 'schedules', 'checklists', 'comments
 type Counts = Partial<Record<(typeof COUNTED)[number], number>>;
 
 /** Stored absolute addresses that may point to suite apps, rewritten by `urlRewrites`. */
-const URL_FIELDS: { key: TableKey; field: string }[] = [{ key: 'checklists', field: 'sourceUrl' }];
+const URL_FIELDS: { key: TableKey; field: string }[] = [
+  { key: 'checklists', field: 'sourceUrl' },
+  { key: 'checklistItems', field: 'sourceUrl' },
+];
 
 const userSchema = z.object({
   ref: z.string().min(1).max(100),

@@ -16,7 +16,7 @@ export const MAX_FILE_BYTES = 1024 * 1024;
 export const IMPORT_BODY_LIMIT = 6 * 1024 * 1024;
 
 /** One line of text: line breaks and repeated spaces become one space. */
-const line = (max: number) => text(max).transform((s) => s.replace(/\s+/g, ' '));
+export const line = (max: number) => text(max).transform((s) => s.replace(/\s+/g, ' '));
 const optionalLine = (max: number) =>
   line(max)
     .nullish()
@@ -134,7 +134,7 @@ const TEXTS = {
   },
 } as const satisfies Record<Lang, Record<string, string>>;
 
-const shorten = (s: string, max: number) => (s.length <= max ? s : `${s.slice(0, max - 1).trimEnd()}…`);
+export const shorten = (s: string, max: number) => (s.length <= max ? s : `${s.slice(0, max - 1).trimEnd()}…`);
 
 /** A quantity for people: "2.25 kg", in Finnish "2,25 kg". */
 export function quantityText(milli: number, unit: string, lang: Lang, signed = false): string {

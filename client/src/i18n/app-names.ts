@@ -23,6 +23,7 @@ export const SUITE_APP_NAMES: Readonly<Record<string, { en: string; fi: string }
   'customer-management': { en: 'Customer Management', fi: 'Asiakkuudenhallinta' },
   'project-management': { en: 'Project Management', fi: 'Projektinhallinta' },
   invoicing: { en: 'Invoicing', fi: 'Laskutus' },
+  'security-audit-toolkit': { en: 'Security Audit Toolkit', fi: 'Tietoturvakatselmus' },
 };
 
 /** The app's name in the language `lang`; for an app that is not in the table the name it gave (`fallback`), else its id. */

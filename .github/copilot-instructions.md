@@ -26,8 +26,9 @@ npm run licenses   # licenses of the production dependencies
   synchronization: of another app's record, keep only its title and link.
 - **Between applications.** Other apps send tasks here, one way, with the person's own token. The same `Idempotency-Key`
   from the same person gives the same checklist, and the id `checklist-<n>` stays the same.
-- **Files.** The one file that can be imported is defined in `docs/discrepancy-tasks.md`; its example is the same file as in
-  `stock-counter`, so change both together. An imported item keeps its `source_id`, which is unique in the app.
+- **Files.** Two files can be imported. The one of `docs/discrepancy-tasks.md` has the same example as `stock-counter`, so
+  change both together. The one of `docs/corrective-actions.md` is written by `security-audit-toolkit`. An imported item
+  keeps its `source_id`, which is unique in the app.
 - **Outbound connections.** Every connection to another server goes through `server/src/outbound.ts` (the linter refuses
   `fetch` and the network modules elsewhere in `server/src`), so that `ISOLATED_MODE=true` stops them all. A new setting
   that makes the app connect goes into `OUTBOUND_SETTINGS` in `server/src/config.ts`, its feature is hidden in isolated

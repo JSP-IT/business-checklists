@@ -126,6 +126,17 @@ describe('working through a checklist', () => {
     expect(screen.queryByRole('link', { name: /Weekly meeting/ })).not.toBeInTheDocument();
   });
 
+  it('links an imported task to its source', async () => {
+    const source = { sourceApp: 'security-audit-toolkit', sourceUrl: 'https://audit.example.test/o/1/risks/12' };
+    const body = { ...checklist, items: [{ ...item(1, 'Two-step sign-in'), ...source }, { ...item(2, 'Update the firewall'), ...source, sourceUrl: 'javascript:alert(1)' }, item(3, 'Sweep')] };
+    mockFetch((url) => (url === '/api/auth/status' ? status(employee) : url === '/api/checklists/7' ? { body } : undefined));
+    renderWithProviders(<AppRoutes />, { path: '/checklists/7' });
+    const link = await screen.findByRole('link', { name: /Open in Security Audit Toolkit/ });
+    expect(link).toHaveAttribute('href', source.sourceUrl);
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(screen.getAllByText('From Security Audit Toolkit')).toHaveLength(2);
+  });
+
   it('offers exports in the chosen language', async () => {
     mockFetch((url) => {
       if (url === '/api/auth/status') return status(employee);

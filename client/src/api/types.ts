@@ -179,6 +179,8 @@ export interface ChecklistItem {
   state: ItemState;
   /** The app whose file the item was imported from, or null. */
   sourceApp: string | null;
+  /** An http or https address in that app, or null. */
+  sourceUrl: string | null;
 }
 
 export interface Comment {
@@ -197,9 +199,17 @@ export interface ChecklistSource {
   url: string | null;
 }
 
-/** One task that a discrepancy file proposes (POST /api/discrepancy-tasks/preview). Quantities are texts with the unit. */
+/** One task that a file proposes. */
 export interface ProposedTask {
   sourceId: string;
+  title: string;
+  instructions: string;
+  /** Set when the task is in the app already; the checklist is null when the person may not open it. */
+  imported: { checklist: { id: number; title: string; status: ChecklistStatus } | null } | null;
+}
+
+/** From a discrepancy of a stock count (POST /api/discrepancy-tasks/preview). Quantities are texts with the unit. */
+export interface DiscrepancyTask extends ProposedTask {
   kind: 'missing' | 'surplus' | 'not_listed';
   product: { sku: string; barcode: string; name: string; location: string; unit: string };
   /** Null when the product was not on the list. */
@@ -207,16 +217,26 @@ export interface ProposedTask {
   /** Null when the product was not counted. */
   counted: string | null;
   difference: string;
-  title: string;
-  instructions: string;
-  /** Set when the task is in the app already; the checklist is null when the person may not open it. */
-  imported: { checklist: { id: number; title: string; status: ChecklistStatus } | null } | null;
+}
+
+/** From a corrective action of a security review (POST /api/corrective-actions/preview). */
+export interface ActionTask extends ProposedTask {
+  severity: 'critical' | 'high' | 'medium' | 'low';
+  risk: { number: number; title: string };
+  dueOn: string | null;
+  /** Opens the risk, or null. */
+  url: string | null;
+  /** The instructions of the file were too long for a task. */
+  shortened: boolean;
 }
 
 export interface TaskImportPreview {
-  count: { name: string; completedAt: string };
+  /** The stock count, when the file is of one. */
+  count?: { name: string; completedAt: string };
+  /** When the corrective actions were saved, when the file is of them. */
+  exportedAt?: string;
   checklistTitle: string;
-  tasks: ProposedTask[];
+  tasks: (DiscrepancyTask | ActionTask)[];
   /** The open checklists that the person may add the tasks to. */
   destinations: { id: number; title: string; dueDate: string; assigneeName: string | null }[];
 }

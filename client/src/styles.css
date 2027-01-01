@@ -1951,6 +1951,10 @@ input.check-item__box {
   border-radius: 0 6px 6px 0;
   white-space: pre-line;
 }
+.check-item__source {
+  margin: 6px 0 0;
+  font-size: 0.92rem;
+}
 .check-item__note {
   margin: 6px 0 0;
   padding: 6px 10px;

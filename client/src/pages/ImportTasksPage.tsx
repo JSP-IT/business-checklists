@@ -2,13 +2,20 @@ import { useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { CheckCircle2, FileUp } from 'lucide-react';
 import { api, ApiError, fieldErrors } from '../api/client.ts';
-import type { DirectoryUser, ImportedTasks, TaskImportPreview } from '../api/types.ts';
+import type { ActionTask, DirectoryUser, DiscrepancyTask, ImportedTasks, TaskImportPreview } from '../api/types.ts';
 import { useAuth } from '../auth.tsx';
+import { suiteAppName } from '../i18n/app-names.ts';
 import { useI18n, type MessageKey } from '../i18n/index.tsx';
-import { Card, ErrorNotice, Field, Notice, PageHeader, todayIso, useLoader } from '../components/ui.tsx';
+import { Card, ErrorNotice, Field, NewTabLink, Notice, PageHeader, todayIso, useLoader } from '../components/ui.tsx';
 
 /** The largest file that the server takes. */
 const MAX_FILE_BYTES = 1024 * 1024;
+
+/** The files that can be imported: the app that saves them and the address that reads them. */
+const STOCK_COUNT = { app: 'stock-counter', api: '/api/discrepancy-tasks' };
+const SECURITY_REVIEW = { app: 'security-audit-toolkit', api: '/api/corrective-actions' };
+/** Any other file goes to the first one, and the server says that it is not a task file. */
+const kindOf = (file: unknown) => ((file as { format?: unknown } | null)?.format === 'business-suite/corrective-actions' ? SECURITY_REVIEW : STOCK_COUNT);
 
 /** The person's choice and texts for one task of the file. */
 interface Draft {
@@ -30,28 +37,54 @@ const PROBLEMS: Record<string, MessageKey> = {
   unsupported_format: 'importTasks.error.format',
   unsupported_version: 'importTasks.error.version',
   invalid_file: 'importTasks.error.invalid',
+  invalid_actions: 'importTasks.error.actions',
   not_open: 'importTasks.error.destination',
   not_a_destination: 'importTasks.error.destination',
 };
 
-function ImportProblem({ error }: { error: unknown }) {
-  const { t } = useI18n();
+function ImportProblem({ error, app }: { error: unknown; app: string }) {
+  const { t, locale } = useI18n();
   const key = error instanceof ApiError ? PROBLEMS[error.code] : undefined;
   if (!key) return <ErrorNotice error={error} />;
-  return <Notice kind="error">{t(key, { detail: (error as ApiError).message })}</Notice>;
+  return <Notice kind="error">{t(key, { detail: (error as ApiError).message, app: suiteAppName(app, locale) })}</Notice>;
 }
 
+/** What the file tells about a task, above its texts. */
+function Facts({ task }: { task: DiscrepancyTask | ActionTask }) {
+  const { t, formatDate } = useI18n();
+  if ('risk' in task) {
+    return (
+      <p className="muted small">
+        {t(`importTasks.severity.${task.severity}`)} · {task.dueOn ? t('importTasks.due', { date: formatDate(task.dueOn) }) : t('importTasks.noDue')} ·{' '}
+        <NewTabLink url={task.url}>{t('importTasks.risk', { number: task.risk.number, title: task.risk.title })}</NewTabLink>
+      </p>
+    );
+  }
+  return (
+    <p className="muted small">
+      {t(`importTasks.kind.${task.kind}`)} · {t('importTasks.expected', { value: task.expected ?? t('importTasks.notListed') })} ·{' '}
+      {t('importTasks.counted', { value: task.counted ?? t('importTasks.notCounted') })} · {t('importTasks.difference', { value: task.difference })}
+    </p>
+  );
+}
+
+/** What the task is about, for choosing it. */
+const subjectOf = (task: DiscrepancyTask | ActionTask) => ('risk' in task ? task.title : task.product.name || task.product.sku || task.product.barcode);
+const dueOnOf = (task: DiscrepancyTask | ActionTask) => ('risk' in task ? task.dueOn : null);
+
 /**
- * Follow-up tasks from a file of stock count discrepancies (docs/discrepancy-tasks.md). Choosing a file only shows what
- * it proposes. The tasks are made when the person confirms, and the ones that are in the app already are never made again.
+ * Tasks from a file: the discrepancies of a stock count (docs/discrepancy-tasks.md) or the corrective actions of a
+ * security review (docs/corrective-actions.md). Choosing a file only shows what it proposes. The tasks are made when the
+ * person confirms, and the ones that are in the app already are never made again.
  */
 export function ImportTasksPage() {
   const { t, locale, formatDate, formatDateTime } = useI18n();
   const { canManage, user } = useAuth();
   const { data: users } = useLoader(() => (canManage ? api.get<DirectoryUser[]>('/api/users/directory') : Promise.resolve([])), [canManage]);
+  const [kind, setKind] = useState(STOCK_COUNT);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
-  const [to, setTo] = useState({ type: 'new' as 'new' | 'existing', title: '', dueDate: todayIso(), assigneeId: canManage ? '' : String(user?.id ?? ''), checklistId: '' });
+  const [to, setTo] = useState({ type: 'new' as 'new' | 'existing', title: '', dueDate: todayIso() as string | null, assigneeId: canManage ? '' : String(user?.id ?? ''), checklistId: '' });
   const [result, setResult] = useState<ImportedTasks | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -77,10 +110,13 @@ export function ImportTasksPage() {
       } catch {
         throw new ApiError(400, 'unreadable', '');
       }
-      const preview = await api.post<TaskImportPreview>('/api/discrepancy-tasks/preview', { file, lang: locale });
+      const source = kindOf(file);
+      setKind(source);
+      const preview = await api.post<TaskImportPreview>(`${source.api}/preview`, { file, lang: locale });
       setLoaded({ file, preview });
       setDrafts(Object.fromEntries(preview.tasks.map((x) => [x.sourceId, { chosen: x.imported === null, title: x.title, instructions: x.instructions }])));
-      setTo((d) => ({ ...d, type: 'new', title: preview.checklistTitle, checklistId: '' }));
+      // Corrective actions propose the due date, until the person chooses another one.
+      setTo((d) => ({ ...d, type: 'new', title: preview.checklistTitle, checklistId: '', dueDate: source === SECURITY_REVIEW ? null : (d.dueDate ?? todayIso()) }));
     } catch (err) {
       setError(err);
     } finally {
@@ -93,6 +129,7 @@ export function ImportTasksPage() {
   const fresh = loaded?.preview.tasks.filter((x) => x.imported === null) ?? [];
   const imported = loaded?.preview.tasks.filter((x) => x.imported !== null) ?? [];
   const chosen = fresh.filter((x) => drafts[x.sourceId]?.chosen);
+  const dueDate = to.dueDate ?? chosen.flatMap((x) => dueOnOf(x) ?? []).sort()[0] ?? todayIso();
   const target = to.type === 'new' ? to.title.trim() : (loaded?.preview.destinations.find((d) => String(d.id) === to.checklistId)?.title ?? '');
 
   const submit = async (e: FormEvent) => {
@@ -102,11 +139,11 @@ export function ImportTasksPage() {
     setError(null);
     setErrors({});
     try {
-      const done = await api.post<ImportedTasks>('/api/discrepancy-tasks/import', {
+      const done = await api.post<ImportedTasks>(`${kind.api}/import`, {
         file: loaded.file,
         destination:
           to.type === 'new'
-            ? { type: 'new', title: to.title, dueDate: to.dueDate, assigneeId: to.assigneeId ? Number(to.assigneeId) : null }
+            ? { type: 'new', title: to.title, dueDate, assigneeId: to.assigneeId ? Number(to.assigneeId) : null }
             : { type: 'existing', checklistId: Number(to.checklistId) },
         tasks: chosen.map(({ sourceId }) => ({ sourceId, title: drafts[sourceId]!.title, instructions: drafts[sourceId]!.instructions })),
       });
@@ -150,7 +187,7 @@ export function ImportTasksPage() {
 
       {!result && (
         <Card title={t('importTasks.file')}>
-          {!loaded && <ImportProblem error={error} />}
+          {!loaded && <ImportProblem error={error} app={kind.app} />}
           <Field label={t('importTasks.choose')} hint={t('importTasks.fileHint')}>
             {(p) => (
               <input
@@ -166,7 +203,7 @@ export function ImportTasksPage() {
               />
             )}
           </Field>
-          {loaded && (
+          {loaded?.preview.count && (
             <p role="status">
               <FileUp size={16} aria-hidden="true" />{' '}
               {t('importTasks.count', {
@@ -175,6 +212,15 @@ export function ImportTasksPage() {
               })}{' '}
               {t('importTasks.found', { count: loaded.preview.tasks.length })}
             </p>
+          )}
+          {loaded?.preview.exportedAt && (
+            <>
+              <p role="status">
+                <FileUp size={16} aria-hidden="true" /> {t('importTasks.actions', { time: formatDateTime(loaded.preview.exportedAt) })}{' '}
+                {t('importTasks.foundActions', { count: loaded.preview.tasks.length })}
+              </p>
+              <p>{t('importTasks.oneWay')}</p>
+            </>
           )}
         </Card>
       )}
@@ -215,18 +261,20 @@ export function ImportTasksPage() {
                     <div className="editor-item__body">
                       <label className="checkbox">
                         <input type="checkbox" checked={draft.chosen} onChange={(e) => change(x.sourceId, { chosen: e.target.checked })} />
-                        {t('importTasks.include', { n: i + 1, product: x.product.name || x.product.sku || x.product.barcode })}
+                        {t('importTasks.include', { n: i + 1, product: subjectOf(x) })}
                       </label>
-                      <p className="muted small">
-                        {t(`importTasks.kind.${x.kind}`)} · {t('importTasks.expected', { value: x.expected ?? t('importTasks.notListed') })} ·{' '}
-                        {t('importTasks.counted', { value: x.counted ?? t('importTasks.notCounted') })} · {t('importTasks.difference', { value: x.difference })}
-                      </p>
+                      <Facts task={x} />
                       {draft.chosen && (
                         <>
                           <Field label={t('template.itemTitle', { n: i + 1 })} error={errors[`tasks.${at}.title`]}>
                             {(p) => <input {...p} required maxLength={300} value={draft.title} onChange={(e) => change(x.sourceId, { title: e.target.value })} />}
                           </Field>
-                          <Field label={t('importTasks.description', { n: i + 1 })} error={errors[`tasks.${at}.instructions`]} optional>
+                          <Field
+                            label={t('importTasks.description', { n: i + 1 })}
+                            hint={'shortened' in x && x.shortened ? t('importTasks.shortened') : undefined}
+                            error={errors[`tasks.${at}.instructions`]}
+                            optional
+                          >
                             {(p) => <textarea {...p} rows={8} maxLength={4000} value={draft.instructions} onChange={(e) => change(x.sourceId, { instructions: e.target.value })} />}
                           </Field>
                         </>
@@ -255,8 +303,8 @@ export function ImportTasksPage() {
                 <Field label={t('newChecklist.titleOverride')} error={errors['destination.title']}>
                   {(p) => <input {...p} required maxLength={200} value={to.title} onChange={(e) => setTo({ ...to, title: e.target.value })} />}
                 </Field>
-                <Field label={t('newChecklist.dueDate')} error={errors['destination.dueDate']}>
-                  {(p) => <input {...p} type="date" required value={to.dueDate} onChange={(e) => setTo({ ...to, dueDate: e.target.value })} />}
+                <Field label={t('newChecklist.dueDate')} hint={to.dueDate === null && chosen.some(dueOnOf) ? t('importTasks.dueHint') : undefined} error={errors['destination.dueDate']}>
+                  {(p) => <input {...p} type="date" required value={dueDate} onChange={(e) => setTo({ ...to, dueDate: e.target.value })} />}
                 </Field>
                 {canManage ? (
                   <Field label={t('newChecklist.assignee')} error={errors['destination.assigneeId']}>
@@ -296,7 +344,7 @@ export function ImportTasksPage() {
                   ? t(to.type === 'new' ? 'importTasks.confirmNew' : 'importTasks.confirmExisting', { count: chosen.length, title: target })
                   : t('importTasks.noDestination')}
             </p>
-            <ImportProblem error={error} />
+            <ImportProblem error={error} app={kind.app} />
             <div className="form-actions">
               <button type="button" className="button button--ghost" onClick={reset}>
                 {t('common.cancel')}

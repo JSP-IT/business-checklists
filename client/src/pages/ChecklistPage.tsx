@@ -5,7 +5,7 @@ import { api, fieldErrors } from '../api/client.ts';
 import type { ChecklistDetail, ChecklistItem, ChecklistSource, Comment, DirectoryUser, Locale } from '../api/types.ts';
 import { suiteAppName } from '../i18n/app-names.ts';
 import { useI18n } from '../i18n/index.tsx';
-import { Card, CategoryChip, DueText, EmptyState, ErrorNotice, Field, Flash, Loading, Notice, Progress, StateBadge, useFlash, useLoader } from '../components/ui.tsx';
+import { Card, CategoryChip, DueText, EmptyState, ErrorNotice, Field, Flash, Loading, NewTabLink, Notice, Progress, StateBadge, useFlash, useLoader } from '../components/ui.tsx';
 
 function ItemRow({ item, canWork, sourceApp, onChange }: { item: ChecklistItem; canWork: boolean; sourceApp: string | null; onChange: (patch: { done?: boolean; note?: string }) => Promise<void> }) {
   const { t, locale, formatTime, formatDate } = useI18n();
@@ -71,6 +71,11 @@ function ItemRow({ item, canWork, sourceApp, onChange }: { item: ChecklistItem; 
               <p>{item.instructions}</p>
             </details>
           )}
+          {item.sourceUrl && item.sourceApp && (
+            <p className="check-item__source">
+              <ExternalLink size={14} aria-hidden="true" /> <NewTabLink url={item.sourceUrl}>{t('run.sourceOpen', { app: suiteAppName(item.sourceApp, locale) })}</NewTabLink>
+            </p>
+          )}
           {item.note && !editing && (
             <p className="check-item__note">
               <MessageSquare size={14} aria-hidden="true" /> {item.note}
@@ -117,16 +122,7 @@ function ItemRow({ item, canWork, sourceApp, onChange }: { item: ChecklistItem; 
 function SourceLine({ source }: { source: ChecklistSource }) {
   const { t, locale } = useI18n();
   const from = t('run.source', { app: suiteAppName(source.app, locale, source.appName) });
-  const url = source.url && /^https?:\/\//i.test(source.url) ? source.url : null;
-  const link = (text: string) =>
-    url ? (
-      <a href={url} target="_blank" rel="noopener noreferrer">
-        {text}
-        <span className="visually-hidden"> {t('run.sourceNewTab')}</span>
-      </a>
-    ) : (
-      text
-    );
+  const link = (text: string) => <NewTabLink url={source.url}>{text}</NewTabLink>;
   return (
     <p className="run-header__source">
       <ExternalLink size={14} aria-hidden="true" />

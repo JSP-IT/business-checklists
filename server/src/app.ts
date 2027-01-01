@@ -15,6 +15,7 @@ import { localDate } from './services/dates.ts';
 import { outboundFetch } from './outbound.ts';
 import { registerAuthRoutes } from './routes/auth.ts';
 import { registerChecklistRoutes } from './routes/checklists.ts';
+import { registerCorrectiveActionRoutes } from './routes/corrective-actions.ts';
 import { registerDiscrepancyTaskRoutes } from './routes/discrepancy-tasks.ts';
 import { registerTemplateRoutes } from './routes/templates.ts';
 import { registerAdminRoutes } from './routes/admin.ts';
@@ -138,6 +139,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await registerTemplateRoutes(app, ctx);
   await registerChecklistRoutes(app, ctx);
   await registerDiscrepancyTaskRoutes(app, ctx);
+  await registerCorrectiveActionRoutes(app, ctx);
   await registerAdminRoutes(app, ctx);
   await registerSsoRoutes(app, ctx);
   await registerSuiteBarRoutes(app, ctx);
