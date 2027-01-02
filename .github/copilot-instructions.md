@@ -29,6 +29,10 @@ npm run licenses   # licenses of the production dependencies
 - **Files.** Two files can be imported. The one of `docs/discrepancy-tasks.md` has the same example as `stock-counter`, so
   change both together. The one of `docs/corrective-actions.md` is written by `security-audit-toolkit`. An imported item
   keeps its `source_id`, which is unique in the app.
+- **Several organizations.** With `ORGANIZATIONS_PATH` one process has an application of its own for every organization
+  (`server/src/organizations.ts`). So nothing of an organization may be kept in a variable of a module or read from
+  `process.env` outside `index.ts`: it goes through `Config`, and `startApp` in `server/src/start.ts` closes everything it
+  opens. A new setting goes into `hosting` in `start.ts`.
 - **Outbound connections.** Every connection to another server goes through `server/src/outbound.ts` (the linter refuses
   `fetch` and the network modules elsewhere in `server/src`), so that `ISOLATED_MODE=true` stops them all. A new setting
   that makes the app connect goes into `OUTBOUND_SETTINGS` in `server/src/config.ts`, its feature is hidden in isolated

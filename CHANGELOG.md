@@ -6,6 +6,14 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- **Several organizations on one server.** With the new setting `ORGANIZATIONS_PATH`, a folder with a settings file for each
+  organization, one server process serves many of them. Each has its own address, database, sign-in and settings.
+  Organizations are added, changed and removed while the others go on. The address of one that is stopping answers 503, and
+  404 only when nothing uses its data any more: then it can be backed up, restored or deleted. Without the setting nothing
+  changes.
+
 ## [0.11.0] - 2027-01-01
 
 ### Added

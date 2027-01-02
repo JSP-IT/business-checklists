@@ -266,6 +266,7 @@ browser. That is the default, and until you set up single sign-on or the suite i
 | Isolated | Supported | `ISOLATED_MODE=true` stops every outbound connection. See [Isolated mode](#isolated-mode). |
 | Headless | Not applicable | There is no command-line tool, as people do the ticking. Scripts can use the [JSON API](#using-the-api). |
 | Suite-integrated | Supported | Single sign-on, the dashboard, and tasks from other apps. See [Integrations](#integrations-with-other-jsp-it-applications). |
+| Several organizations | Supported | One server for organizations that do not share anything, each with its own address, database and sign-in. Off by default. See [Several organizations on one server](#several-organizations-on-one-server). |
 
 | | |
 | --- | --- |
@@ -299,6 +300,58 @@ With `ISOLATED_MODE=true` the app opens no connection to any other server, whate
 - **What stays.** Everything else, such as importing tasks from the file of a [stock count](#tasks-from-a-stock-count) or a [security review](#tasks-from-a-security-review), also the checklists that came as tasks from other apps, with their links.
 - **A typing error stops the start.** The value is `true` or `false`; anything else is refused, so that an installation
   does not connect out by mistake.
+
+### Several organizations on one server
+
+An accounting office or a group of companies can serve several organizations from one server process. They share the
+program and the port, and nothing else: each has its own address, database, accounts, sign-in, settings and background
+work. Without the setting `ORGANIZATIONS_PATH` nothing of this is in use, and an installation is for one organization as
+always.
+
+`ORGANIZATIONS_PATH` is a folder with a file for each organization. The name of the file, without `.json`, is the name of
+the organization: letters `a`–`z`, numbers and hyphens. The file has the same settings as an installation for one
+organization, for example `/organizations/acme.json`:
+
+```json
+{
+  "PUBLIC_URL": "https://checklists.acme.example",
+  "OIDC_ISSUER": "https://auth.acme.example/realms/acme",
+  "OIDC_CLIENT_SECRET_FILE": "/run/secrets/acme-oidc"
+}
+```
+
+```bash
+docker build -t business-checklists:local .
+docker run -d --name business-checklists -p 127.0.0.1:3000:3000 -v business-checklists-data:/data -v ./organizations:/organizations:ro \
+  -e ORGANIZATIONS_PATH=/organizations -e TRUST_PROXY=true business-checklists:local
+```
+
+| Setting | Where | Meaning |
+| --- | --- | --- |
+| `ORGANIZATIONS_PATH` | Environment | The folder with the files. |
+| `ORGANIZATIONS_DATA_PATH` | Environment | Where the data is, by default `/data`. Each organization has a folder there with its name, and its database `business-checklists.db` in it. `DATABASE_PATH` is not in use. |
+| `PUBLIC_URL` | File, required | The address of the organization. Its host chooses the organization, so every organization needs a host of its own. |
+| `HOSTS` | File | More hosts that lead to the organization, separated by commas, such as a name that other apps use inside the network. |
+| The settings of single sign-on, the suite and the other apps, `AUTH_LOCAL_LOGIN`, `ADMIN_…` | File only | The server does not start when one of them is in its environment, because it would concern everybody. |
+| `COOKIE_SECURE`, `SESSION_IDLE_MINUTES`, `SESSION_MAX_HOURS` | Either | In the environment they concern every organization that does not have its own. |
+| `ISOLATED_MODE` | Either | In the environment it concerns every organization, and then no file can have it. |
+
+- The folder is read every five seconds. A new file starts an organization, a changed one starts it again, and a removed
+  one stops it. The others go on. The data of a removed organization stays until you delete its folder.
+- **The reverse proxy must pass on the host** that the person's browser asked for, and let in only the hosts that are in
+  use. `X-Forwarded-Host` does not choose the organization.
+- A file with an unknown setting, or with an address or a database that another organization already has, is not used: the
+  log tells why, and the address answers 404. If such a mistake is made in the file of an organization that runs, it stops
+  until the file is corrected.
+- An organization that cannot start, for example because its database is away, answers 503 and is tried again every 30
+  seconds.
+- An organization that is being stopped or started again answers 503 too. When its file has been taken away, 404 tells
+  that it has stopped and nothing uses its database any more.
+- `/api/health` at any other address tells about the process, and at the organization's address about that organization.
+- Every organization makes its first administrator at its own address, so do that right away, or set `AUTH_LOCAL_LOGIN` to `false`.
+- The organizations share the memory and the processor, are updated together, and all stop if the process stops. The time zone (`TZ`) is the same for everybody. The
+  files can have secrets: let only the server read them. When an organization must not depend on the others in this way,
+  give it an installation of its own.
 
 ### When something is not available
 
@@ -690,6 +743,10 @@ docker compose exec business-checklists node -e "new (require('node:sqlite').Dat
 
 To restore, stop the app and replace the database file (remove any `-wal` and `-shm` files next to it).
 Backups contain your completion history: store them encrypted.
+
+With [several organizations](#several-organizations-on-one-server), the folder `/data/<name>` has the database of one
+organization. To restore only one, take its file out of the folder of the organizations, wait until its address answers 404,
+copy its data back and return the file. The folder of the files needs a backup too.
 
 ## Development
 
