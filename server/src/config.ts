@@ -96,7 +96,7 @@ function secret(env: NodeJS.ProcessEnv, name: string, errors: string[]): string 
 }
 
 /** Settings that make the app connect to another server. */
-const OUTBOUND_SETTINGS = [
+export const OUTBOUND_SETTINGS = [
   'OIDC_ISSUER',
   'OIDC_CLIENT_ID',
   'OIDC_CLIENT_SECRET',
